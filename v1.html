@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mon épargne</title>
+<meta name="description" content="Suivi mensuel d'une stratégie d'épargne par projet de vie.">
+<meta name="theme-color" content="#1f3a8a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;
+  --bg:#e9eef5;--page:#fbfcfe;--ink:#17233f;--soft:#51607d;--rule:#c9d4e4;--blue:#1f3a8a;--on-blue:#fff;
+  --track:#d8e1ef;--fill:#2f56c4;--good:#17693f;--bad:#a92f1c;--note:#fff3c9;--note-ink:#4b3a05}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111a2c;--page:#192439;--ink:#e8eefb;--soft:#a5b3ce;--rule:#36445f;--blue:#9db7ff;--on-blue:#111a2c;
+  --track:#33415d;--fill:#6f93f5;--good:#78cf9f;--bad:#ff9d8a;--note:#40381d;--note-ink:#fbe9b0}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Avenir Next",Avenir,"Segoe UI",Roboto,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+main{max-width:720px;margin:0 auto;background:var(--page);min-height:100vh;padding:28px 20px 40px}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 .5rem;font-weight:700;letter-spacing:-.015em;text-wrap:balance}
+h2{font-size:1.2rem;line-height:1.3;margin:2.2rem 0 .6rem;font-weight:700}
+h3{font-size:1.05rem;margin:0;font-weight:650;overflow-wrap:anywhere}
+p{margin:.4rem 0;max-width:65ch}
+.soft{color:var(--soft)}.small{font-size:.9rem}
+.good{color:var(--good)}.bad{color:var(--bad)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:46px;padding:.5rem 1.1rem;border-radius:6px;border:1px solid var(--blue);background:transparent;color:var(--blue);font-weight:600}
+button.main{background:var(--blue);color:var(--on-blue)}
+button.link{border:0;padding:.4rem 0;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+button.danger{border-color:var(--bad);color:var(--bad)}
+:focus-visible{outline:3px solid var(--fill);outline-offset:2px}
+.row{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;margin-top:.9rem}
+label{display:block;font-weight:600;margin-top:1rem}
+label small,.hint{display:block;font-weight:400;font-size:.88rem;color:var(--soft)}
+input,select{width:100%;min-height:46px;padding:.5rem .7rem;margin-top:.25rem;border:1px solid var(--soft);border-radius:6px;background:var(--page)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 .8rem;align-items:end}
+.notice{background:var(--note);color:var(--note-ink);padding:.8rem 1rem;border-radius:6px;margin-bottom:1.6rem}
+.notice button{color:inherit;border-color:currentColor;margin-top:.5rem}
+.err{color:var(--bad);font-weight:600;min-height:1.5em}
+
+.project{border-top:1px solid var(--rule);padding:1.05rem 0}
+.project:last-child{border-bottom:1px solid var(--rule)}
+.phead{display:flex;justify-content:space-between;gap:1rem;align-items:baseline}
+.phead button{flex:none;min-height:44px;margin:-10px 0}
+.amount{display:flex;justify-content:space-between;gap:1rem;margin-top:.1rem}
+.meter{position:relative;height:12px;margin:.65rem 0;background:var(--track);border-radius:4px}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--fill);border-radius:4px}
+.meter b{position:absolute;top:-5px;bottom:-5px;width:3px;margin-left:-1px;background:var(--ink);box-shadow:0 0 0 2px var(--page)}
+.key{display:inline-block;width:3px;height:15px;background:var(--ink);vertical-align:-2px;margin-right:.45rem}
+
+.alloc{display:grid;grid-template-columns:1fr 8.5rem;gap:.8rem;align-items:center;border-top:1px solid var(--rule);padding:.6rem 0;margin:0}
+.alloc input{text-align:right;margin:0}
+.sum{border-top:2px solid var(--ink);padding-top:.6rem;display:flex;justify-content:space-between;font-weight:700}
+
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:right;padding:.65rem .4rem;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-size:.88rem;color:var(--soft);font-weight:600}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td button{min-height:44px;margin:-10px 0;padding:0;border:0;text-decoration:underline;text-underline-offset:3px}
+.chart{position:relative;margin-top:.6rem}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{font-size:12px;fill:var(--soft)}
+.chart .hit{fill:transparent}.chart g:hover .bar,.chart g:focus .bar{fill:var(--ink)}
+.chart g:focus{outline:none}
+.tip{position:absolute;top:0;transform:translateX(-50%);background:var(--ink);color:var(--page);padding:.3rem .6rem;border-radius:5px;font-size:.88rem;pointer-events:none;white-space:nowrap}
+
+nav{position:fixed;inset:auto 0 0;background:var(--page);border-top:1px solid var(--rule);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav a{flex:1;max-width:180px;text-align:center;padding:1.15rem .2rem 1rem;color:var(--soft);text-decoration:none;font-weight:600;font-size:.95rem;border-top:4px solid transparent}
+nav a[aria-current]{color:var(--blue);border-color:var(--blue)}
+dialog{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:10px;padding:1.4rem;background:var(--page);color:var(--ink)}
+dialog::backdrop{background:rgba(10,18,36,.55)}
+#toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--page);padding:.7rem 1.1rem;border-radius:6px;z-index:3;width:max-content;max-width:90vw}
+</style>
+</head>
+<body>
+<main id="view" tabindex="-1" style="outline:none"></main>
+<nav aria-label="Pages">
+  <a href="#projets">Projets</a><a href="#mois">Ce mois</a><a href="#historique">Historique</a><a href="#reglages">Réglages</a>
+</nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+/* ---------- Calculs ---------- */
+const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+const ABR = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+const r2 = n => Math.round(n * 100) / 100;
+const sum = a => r2(a.reduce((x, y) => x + y, 0));
+// Un mois est stocké sous la forme "2026-03" ; mi() le convertit en entier pour compter les écarts.
+const mi = s => { const [y, m] = s.split("-").map(Number); return y * 12 + m - 1; };
+const ms = i => Math.floor(i / 12) + "-" + String(i % 12 + 1).padStart(2, "0");
+const nowI = () => { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); };
+const mName = s => { const i = mi(s); return MOIS[i % 12] + " " + Math.floor(i / 12); };
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const eur = n => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: Number.isInteger(r2(n)) ? 0 : 2, maximumFractionDigits: 2 }).format(r2(n) || 0);
+// "1 200,50 €" -> 1200.5 ; vide -> null ; invalide -> NaN
+function num(s) {
+  s = String(s).replace(/[\s\u00a0\u202f€]/g, "").replace(",", ".");
+  if (s === "") return null;
+  return /^\d+(\.\d{1,2})?$/.test(s) ? Number(s) : NaN;
+}
+
+const active = S => S.projects.filter(p => !p.archived);
+
+// Solde d'un projet à la fin du mois `upTo`, en ignorant éventuellement les versements du mois `skip`.
+function balance(S, p, upTo = Infinity, skip = null) {
+  let t = mi(p.start) <= upTo ? p.initial : 0;
+  for (const [m, e] of Object.entries(S.months)) if (m !== skip && mi(m) <= upTo) t += e.alloc[p.id] || 0;
+  for (const a of S.adjust) if (a.pid === p.id && mi(a.month) <= upTo) t += a.amount;
+  return r2(t);
+}
+
+// Versement mensuel nécessaire pour finir à la date prévue (mois `i` et mois d'échéance inclus).
+function need(p, bal, i) {
+  const rest = r2(p.target - bal);
+  if (rest <= 0 || !p.deadline) return 0;
+  return Math.min(rest, Math.ceil(rest / Math.max(1, mi(p.deadline) - i + 1)));
+}
+
+// Répartition : 1) l'effort nécessaire de chaque projet daté, par priorité ;
+// 2) le surplus, par priorité, d'abord aux projets sans date puis aux échéances les plus proches.
+function allocate(projects, bal, amount, i) {
+  const out = {}; let pool = r2(amount);
+  projects.forEach(p => out[p.id] = 0);
+  const give = (p, x) => { x = r2(Math.max(0, Math.min(x, pool))); out[p.id] = r2(out[p.id] + x); pool = r2(pool - x); };
+  for (const pr of [1, 2, 3]) {
+    const tier = projects.filter(p => p.priority === pr).map(p => [p, need(p, bal[p.id], i)]);
+    const total = sum(tier.map(t => t[1])), avail = pool;
+    if (total > avail) tier.forEach(([p, n]) => give(p, Math.floor(avail * n / total)));
+    tier.forEach(([p, n]) => give(p, n - out[p.id]));
+  }
+  [...projects].sort((a, b) => a.priority - b.priority || (a.deadline ? mi(a.deadline) : 0) - (b.deadline ? mi(b.deadline) : 0))
+    .forEach(p => give(p, p.target - bal[p.id] - out[p.id]));
+  return out;
+}
+
+// Prochain mois à verser : le mois en cours, ou le suivant s'il est déjà noté.
+const nextI = S => nowI() + (S.months[ms(nowI())] ? 1 : 0);
+
+// Simule les mois à venir au montant prévu ; renvoie le mois où chaque projet est atteint.
+function project(S) {
+  const ps = active(S), bal = {}, end = {};
+  ps.forEach(p => { bal[p.id] = balance(S, p); });
+  if (S.monthly > 0) for (let i = nextI(S), k = 0; k < 600; i++, k++) {
+    const open = ps.filter(p => bal[p.id] < p.target);
+    if (!open.length) break;
+    const a = allocate(open, bal, S.monthly, i);
+    open.forEach(p => { bal[p.id] = r2(bal[p.id] + a[p.id]); if (bal[p.id] >= p.target) end[p.id] = i; });
+  }
+  return end;
+}
+
+// Où le projet devrait en être avec un versement régulier depuis son départ.
+function expected(S, p) {
+  if (!p.deadline) return null;
+  const n = Math.max(1, mi(p.deadline) - mi(p.start) + 1);
+  const k = Math.min(n, Math.max(0, nextI(S) - mi(p.start)));
+  return r2(p.initial + Math.max(0, p.target - p.initial) * k / n);
+}
+function status(S, p) {
+  const b = balance(S, p);
+  if (b >= p.target) return { cls: "good", text: "✓ Objectif atteint" };
+  if (!p.deadline) return { cls: "soft", text: "Sans échéance" };
+  if (mi(p.deadline) < nextI(S)) return { cls: "bad", text: "! Échéance passée" };
+  const n = Math.max(1, mi(p.deadline) - mi(p.start) + 1);
+  const gap = r2(b - expected(S, p)), tol = Math.max(1, (p.target - p.initial) / n / 2);
+  if (gap < -tol) return { cls: "bad", text: "! En retard de " + eur(Math.round(-gap)) };
+  if (gap > tol) return { cls: "good", text: "✓ En avance de " + eur(Math.round(gap)) };
+  return { cls: "good", text: "✓ Dans les temps" };
+}
+
+/* ---------- Données ---------- */
+const KEY = "mon-epargne-v1";
+const blank = () => ({ v: 1, example: false, monthly: 0, projects: [], months: {}, adjust: [], lastExport: null });
+function example() {
+  const n = nowI(), S = blank();
+  S.example = true; S.monthly = 600;
+  S.projects = [
+    { id: "ex1", name: "Épargne de précaution", target: 6000, initial: 2400, start: ms(n - 5), deadline: ms(n + 12), priority: 1, support: "Livret A" },
+    { id: "ex2", name: "Voyage", target: 2500, initial: 0, start: ms(n - 5), deadline: ms(n + 7), priority: 3, support: "LDDS" },
+    { id: "ex3", name: "Apport immobilier", target: 30000, initial: 8000, start: ms(n - 5), deadline: ms(n + 60), priority: 2, support: "Assurance-vie" }];
+  [[250, 100, 200], [200, 100, 300], [200, 50, 250], [250, 150, 300], [200, 100, 300]].forEach((a, k) =>
+    S.months[ms(n - 5 + k)] = { income: 2300, expenses: 2300 - sum(a), alloc: { ex1: a[0], ex2: a[1], ex3: a[2] } });
+  return S;
+}
+// Contrôle un fichier importé et n'en garde que les champs connus.
+function clean(d) {
+  const bad = () => { throw new Error("format"); };
+  const N = (x, neg) => typeof x === "number" && isFinite(x) && (neg || x >= 0) ? x : bad();
+  const M = x => typeof x === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(x) ? x : bad();
+  const T = x => typeof x === "string" ? x : bad();
+  if (!d || d.v !== 1 || !Array.isArray(d.projects) || !Array.isArray(d.adjust) || !d.months || typeof d.months !== "object") bad();
+  const S = blank();
+  S.example = d.example === true; S.monthly = N(d.monthly);
+  S.lastExport = typeof d.lastExport === "string" && !isNaN(Date.parse(d.lastExport)) ? d.lastExport : null;
+  S.projects = d.projects.map(p => ({ id: /^[\w-]+$/.test(T(p.id)) ? p.id : bad(), name: T(p.name), target: N(p.target), initial: N(p.initial), start: M(p.start),
+    deadline: p.deadline ? M(p.deadline) : null, priority: [1, 2, 3].includes(p.priority) ? p.priority : bad(), support: T(p.support || ""), archived: p.archived ? M(p.archived) : null }));
+  for (const [m, e] of Object.entries(d.months)) {
+    const alloc = {}; for (const [k, v] of Object.entries(e.alloc)) alloc[k] = N(v);
+    S.months[M(m)] = { income: e.income == null ? null : N(e.income), expenses: e.expenses == null ? null : N(e.expenses), alloc };
+  }
+  S.adjust = d.adjust.map(a => ({ pid: T(a.pid), month: M(a.month), amount: N(a.amount, true) }));
+  return S;
+}
+
+let S, damaged = false;
+try { const raw = localStorage.getItem(KEY); S = raw ? clean(JSON.parse(raw)) : example(); }
+catch (e) { S = blank(); try { const raw = localStorage.getItem(KEY); if (raw) { localStorage.setItem(KEY + "-illisible", raw); damaged = true; } } catch (_) {} }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+  catch (e) { toast("Enregistrement impossible : ce navigateur bloque le stockage. Exporte tes données depuis Réglages."); return false; }
+}
+
+/* ---------- Interface ---------- */
+const $ = (q, el = document) => el.querySelector(q);
+const view = $("#view"), dlg = $("#dlg");
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+let tt; function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 5000); }
+const val = n => n == null ? "" : String(r2(n)).replace(".", ",");
+const money = (id, label, v, hint = "") => `<label for="${id}">${label}${hint ? `<small>${hint}</small>` : ""}<input id="${id}" inputmode="decimal" autocomplete="off" placeholder="€" value="${val(v)}"></label>`;
+
+function vProjets() {
+  const ps = active(S), end = project(S), cur = ms(nowI()), done = S.projects.filter(p => p.archived);
+  const i = nextI(S), bal = {}; ps.forEach(p => bal[p.id] = balance(S, p));
+  const needed = sum(ps.map(p => need(p, bal[p.id], i))), total = sum(Object.values(bal));
+  const sorted = [...ps].sort((a, b) => (a.deadline ? mi(a.deadline) : 1e9) - (b.deadline ? mi(b.deadline) : 1e9));
+  let plan = "";
+  if (ps.length && !S.monthly) plan = `<p>Indique dans <a href="#reglages">Réglages</a> combien tu prévois d'épargner par mois pour savoir si tes dates sont tenables.</p>`;
+  else if (needed > S.monthly) plan = `<p><strong class="bad">Ton plan est trop serré de ${eur(needed - S.monthly)} par mois.</strong> Il faudrait ${eur(needed)} par mois pour tenir toutes les dates, et tu prévois ${eur(S.monthly)}. Tu peux épargner plus, repousser une date ou réduire un objectif.</p>`;
+  else if (needed > 0) plan = `<p><strong class="good">Tes dates sont tenables.</strong> Il faut ${eur(needed)} par mois et tu prévois ${eur(S.monthly)}.</p>`;
+  view.innerHTML = `
+    ${S.example ? `<div class="notice"><strong>Ces projets et ces montants sont des exemples.</strong><br>Regarde comment l'app fonctionne, puis efface-les pour saisir les tiens.<br><button id="wipe">Effacer les exemples</button></div>` : ""}
+    <h1>${ps.length ? `${eur(total)} de côté pour tes projets` : "Quel est ton premier projet ?"}</h1>
+    ${ps.length ? plan : `<p>Un voyage, un apport, une réserve en cas d'imprévu : donne-lui un montant et une date, et l'app calcule ce qu'il faut verser chaque mois.</p>`}
+    <div class="row">
+      ${ps.length ? `<button class="main" id="go">${S.months[cur] ? "Modifier" : "Noter"} ${mName(cur)}</button>` : ""}
+      <button id="add" class="${ps.length ? "" : "main"}">Ajouter un projet</button>
+    </div>
+    ${ps.length ? `<h2>Tes projets, par échéance</h2>${ps.some(p => p.deadline) ? `<p class="small soft"><span class="key"></span>où tu devrais en être aujourd'hui</p>` : ""}` : ""}
+    <div>${sorted.map(p => {
+      const b = bal[p.id], st = status(S, p), ex = expected(S, p), pc = x => Math.max(0, Math.min(100, x / p.target * 100)), n = need(p, b, i);
+      const reached = b >= p.target, late = p.deadline && end[p.id] > mi(p.deadline);
+      return `<article class="project">
+        <div class="phead"><h3>${esc(p.name)}</h3><button class="link" data-edit="${p.id}" aria-label="Modifier ${esc(p.name)}">Modifier</button></div>
+        <div class="small soft">${p.deadline ? "Pour " + mName(p.deadline) : "Sans échéance"}${p.support ? ", sur " + esc(p.support) : ""}</div>
+        <div class="meter" role="img" aria-label="${Math.floor(pc(b))} % de l'objectif${ex != null ? `, ${Math.floor(pc(ex))} % attendus à ce jour` : ""}"><i style="width:${pc(b)}%"></i>${ex != null && !reached ? `<b style="left:${pc(ex)}%"></b>` : ""}</div>
+        <div class="amount"><span><strong>${eur(b)}</strong> sur ${eur(p.target)}</span><span class="${st.cls}">${st.text}</span></div>
+        ${reached ? "" : `<div class="small soft">${n ? `Il faut ${eur(n)} par mois. ` : ""}${S.monthly ? (end[p.id] ? `Au rythme prévu, atteint en <span class="${late ? "bad" : ""}">${mName(ms(end[p.id]))}</span>.` : "Au rythme prévu, pas atteint avant 50 ans.") : ""}</div>`}
+      </article>`; }).join("")}</div>
+    ${done.length ? `<h2>Projets réalisés</h2>${done.map(p => `<div class="project phead"><span>${esc(p.name)} <span class="soft small">en ${mName(p.archived)}</span></span><button class="link" data-reopen="${p.id}">Rouvrir</button></div>`).join("")}` : ""}`;
+  $("#add").onclick = () => editProject();
+  if ($("#go")) $("#go").onclick = () => { monthSel = cur; location.hash === "#mois" ? render() : location.hash = "#mois"; };
+  if ($("#wipe")) $("#wipe").onclick = () => { S = blank(); save(); render(); };
+  view.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editProject(b.dataset.edit));
+  view.querySelectorAll("[data-reopen]").forEach(b => b.onclick = () => { S.projects.find(p => p.id === b.dataset.reopen).archived = null; save(); render(); });
+}
+
+const uid = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function editProject(id) {
+  const p = S.projects.find(x => x.id === id), b = p ? balance(S, p) : null, y = Math.floor(nowI() / 12);
+  const d = p ? p.deadline : ms(nowI() + 12), dy = d ? Math.floor(mi(d) / 12) : y + 1;
+  const years = []; for (let k = Math.min(y, dy); k <= Math.max(y + 45, dy); k++) years.push(k);
+  dlg.innerHTML = `<form novalidate><h1>${p ? "Modifier le projet" : "Nouveau projet"}</h1>
+    <label for="f-name">Nom<input id="f-name" maxlength="60" autocomplete="off" value="${p ? esc(p.name) : ""}"></label>
+    ${money("f-target", "Montant à atteindre", p && p.target)}
+    ${money("f-bal", "Déjà de côté aujourd'hui", b, p ? "Change ce montant après un retrait ou des intérêts." : "Laisse vide si tu pars de zéro.")}
+    <div class="two"><label for="f-m">Échéance<select id="f-m"><option value="">Aucune</option>${MOIS.map((m, k) => `<option value="${k + 1}" ${d && mi(d) % 12 === k ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+    <label for="f-y">Année<select id="f-y">${years.map(k => `<option ${k === dy ? "selected" : ""}>${k}</option>`).join("")}</select></label></div>
+    <label for="f-pr">Priorité<select id="f-pr">${["Essentiel", "Important", "Plaisir"].map((t, k) => `<option value="${k + 1}" ${(p ? p.priority : 2) === k + 1 ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label for="f-s">Support<small>Facultatif : Livret A, LDDS, PEA, assurance-vie…</small><input id="f-s" maxlength="40" autocomplete="off" value="${p ? esc(p.support) : ""}"></label>
+    <p class="err" role="alert"></p>
+    <div class="row"><button class="main">Enregistrer</button><button type="button" id="f-x">Annuler</button></div>
+    ${p ? `<div class="row"><button type="button" class="link" id="f-done">Projet réalisé</button><button type="button" class="link danger" id="f-del">Supprimer</button></div>` : ""}</form>`;
+  const fm = $("#f-m"), sy = () => $("#f-y").disabled = !fm.value; fm.onchange = sy; sy();
+  $("#f-x").onclick = () => dlg.close();
+  if (p) {
+    $("#f-done").onclick = () => { p.archived = ms(nowI()); save(); dlg.close(); render(); toast("Projet rangé dans « Projets réalisés »."); };
+    let armed = false;
+    $("#f-del").onclick = e => { if (!armed) { armed = true; e.target.textContent = "Confirmer la suppression définitive"; return; }
+      S.projects = S.projects.filter(x => x !== p); S.adjust = S.adjust.filter(a => a.pid !== p.id); save(); dlg.close(); render(); toast("Projet supprimé."); };
+  }
+  $("form", dlg).onsubmit = e => {
+    e.preventDefault();
+    const name = $("#f-name").value.trim(), target = num($("#f-target").value), nb = num($("#f-bal").value) ?? 0;
+    const deadline = fm.value ? $("#f-y").value + "-" + fm.value.padStart(2, "0") : null;
+    const err = !name ? "Donne un nom au projet." : !(target > 0) ? "Indique un montant à atteindre, par exemple 2500." : isNaN(nb) ? "Le montant déjà de côté doit être un nombre, par exemple 300." :
+      deadline && mi(deadline) < nowI() && deadline !== (p && p.deadline) ? "Choisis une échéance à venir." : "";
+    if (err) { $(".err", dlg).textContent = err; return; }
+    const f = { name, target, deadline, priority: Number($("#f-pr").value), support: $("#f-s").value.trim() };
+    if (p) { Object.assign(p, f); if (nb !== b) S.adjust.push({ pid: p.id, month: ms(nowI()), amount: r2(nb - b) }); }
+    else S.projects.push({ id: uid(), ...f, initial: nb, start: ms(nowI()), archived: null });
+    if (save()) toast("Projet enregistré."); dlg.close(); render();
+  };
+  dlg.showModal();
+}
+
+let monthSel = ms(nowI());
+function vMois() {
+  const e = S.months[monthSel], ps = active(S).filter(p => balance(S, p, Infinity, monthSel) < p.target || (e && e.alloc[p.id]));
+  const opts = []; for (let k = 0; k < 24; k++) opts.push(ms(nowI() - k)); if (!opts.includes(monthSel)) opts.push(monthSel);
+  // Versements déjà faits à des projets rangés ou supprimés : conservés tels quels.
+  const kept = {}; if (e) for (const k in e.alloc) if (!ps.some(p => p.id === k)) kept[k] = e.alloc[k];
+  const keptSum = sum(Object.values(kept));
+  view.innerHTML = `<h1>${e ? "Modifier" : "Noter"} ${mName(monthSel)}</h1>
+    <label for="m-sel">Mois<select id="m-sel">${opts.map(m => `<option value="${m}" ${m === monthSel ? "selected" : ""}>${mName(m)}${S.months[m] ? " (noté)" : ""}</option>`).join("")}</select></label>
+    ${!ps.length ? `<p style="margin-top:1.5rem">${active(S).length ? "Tous tes projets sont atteints." : "Aucun projet pour l'instant."} Ajoute un projet pour répartir ton épargne.</p><div class="row"><button class="main" id="m-add">Ajouter un projet</button></div>` : `
+    <form novalidate>
+    <h2>Ton mois</h2>
+    <div class="two">${money("m-in", "Revenus", e && e.income)}${money("m-out", "Dépenses", e && e.expenses)}</div>
+    <p class="hint">Facultatif, pour calculer ce qu'il te reste.</p>
+    <div id="m-left"></div>
+    ${money("m-amt", "Épargne à répartir", e ? sum(Object.values(e.alloc)) - keptSum : S.monthly || null)}
+    <h2>Répartition</h2>
+    <p class="small soft" id="m-how"></p>
+    ${ps.map(p => `<label class="alloc" for="a-${p.id}"><span>${esc(p.name)}<small>${esc(p.support)}</small></span><input id="a-${p.id}" data-a="${p.id}" inputmode="decimal" autocomplete="off"></label>`).join("")}
+    <div class="sum"><span>Total</span><span id="m-sum"></span></div>
+    <button type="button" class="link" id="m-reset">Reprendre la répartition proposée</button>
+    <p class="err" role="alert"></p>
+    <div class="row"><button class="main">Enregistrer ${mName(monthSel)}</button>${e ? `<button type="button" class="danger" id="m-del">Effacer ce mois</button>` : ""}</div></form>`}`;
+  $("#m-sel").onchange = ev => { monthSel = ev.target.value; render(); };
+  if ($("#m-add")) $("#m-add").onclick = () => editProject();
+  if (!ps.length) return;
+  const inputs = [...view.querySelectorAll("[data-a]")], bal = {}; ps.forEach(p => bal[p.id] = balance(S, p, Infinity, monthSel));
+  let manual = !!e;
+  const err = $(".err", view), amt = $("#m-amt");
+  const read = () => inputs.map(x => num(x.value) ?? 0);
+  const total = () => { const t = sum(read()); $("#m-sum").textContent = isNaN(t) ? "?" : eur(t); $("#m-reset").hidden = !manual; $("#m-how").textContent = manual ? "Répartition ajustée par toi." : "Proposition : d'abord ce qu'il faut pour tenir tes dates, les projets essentiels en premier, puis le surplus selon tes priorités."; err.textContent = ""; };
+  const suggest = () => { const a = num(amt.value) || 0, s = allocate(ps, bal, a, mi(monthSel)); inputs.forEach(x => x.value = val(s[x.dataset.a])); manual = false; total(); };
+  const left = () => { const i = num($("#m-in").value), o = num($("#m-out").value), el = $("#m-left"); el.innerHTML = "";
+    if (i == null || o == null || isNaN(i) || isNaN(o)) return;
+    const d = r2(i - o);
+    if (d <= 0) { el.innerHTML = `<p class="bad">${d < 0 ? "Tu as dépensé " + eur(-d) + " de plus que tes revenus." : "Il ne te reste rien ce mois-ci."}</p>`; return; }
+    el.innerHTML = `<p>Il te reste <strong>${eur(d)}</strong>. <button type="button" class="link">Répartir ${eur(d)}</button></p>`;
+    $("button", el).onclick = () => { amt.value = val(d); suggest(); }; };
+  if (e) { inputs.forEach(x => x.value = val(e.alloc[x.dataset.a] || 0)); total(); } else suggest();
+  left(); $("#m-in").oninput = $("#m-out").oninput = left;
+  amt.oninput = () => { if (!manual) suggest(); else total(); };
+  inputs.forEach(x => x.oninput = () => { manual = true; total(); });
+  $("#m-reset").onclick = suggest;
+  if (e) { let armed = false; $("#m-del").onclick = ev => { if (!armed) { armed = true; ev.target.textContent = "Confirmer l'effacement"; return; }
+    delete S.months[monthSel]; save(); render(); toast("Mois effacé."); }; }
+  $("form", view).onsubmit = ev => {
+    ev.preventDefault();
+    const a = num(amt.value) ?? 0, vals = read(), i = num($("#m-in").value), o = num($("#m-out").value), t = sum(vals);
+    if ([a, i, o, ...vals].some(x => x !== null && isNaN(x))) return err.textContent = "Un montant n'est pas valide. Écris un nombre positif, par exemple 150 ou 150,50.";
+    if (t !== r2(a)) {
+      const room = sum(ps.map(p => Math.max(0, p.target - bal[p.id])));
+      return err.textContent = t > a ? `Tu as réparti ${eur(t - a)} de trop.` : a > room && !manual ? `Tes projets n'ont plus besoin que de ${eur(room)}. Réduis l'épargne à répartir ou ajoute un projet.` : `Il reste ${eur(a - t)} à répartir.`;
+    }
+    const alloc = { ...kept }; inputs.forEach((x, k) => { if (vals[k]) alloc[x.dataset.a] = vals[k]; });
+    S.months[monthSel] = { income: i, expenses: o, alloc };
+    if (save()) toast(cap(mName(monthSel)) + " enregistré."); location.hash = "#projets";
+  };
+}
+
+function vHisto() {
+  const keys = Object.keys(S.months).sort();
+  if (!keys.length) { view.innerHTML = `<h1>Pas encore d'historique</h1><p>Il se remplira dès que tu auras noté un premier mois.</p><div class="row"><button class="main">Noter un mois</button></div>`; $("button", view).onclick = () => location.hash = "#mois"; return; }
+  const last = Math.max(nowI() - (S.months[ms(nowI())] ? 0 : 1), mi(keys.at(-1))), first = Math.max(mi(keys[0]), last - 23), pts = [];
+  // Un projet réalisé sort du total à partir du mois où il a été rangé.
+  for (let i = first; i <= last; i++) pts.push([i, sum(S.projects.filter(p => !p.archived || mi(p.archived) > i).map(p => balance(S, p, i)))]);
+  const saved = k => sum(Object.values(S.months[k].alloc));
+  const avg = Math.round(sum(keys.slice(-12).map(saved)) / Math.min(12, keys.length));
+  const W = Math.max(260, view.clientWidth - 40), H = 230, L = 62, B = 26, T = 34, max = Math.max(1, ...pts.map(p => p[1]));
+  const mag = 10 ** Math.floor(Math.log10(max / 2)), step = [1, 2, 5, 10].map(x => x * mag).find(x => max / x <= 4) || mag * 10, top = Math.ceil(max / step) * step;
+  const Y = v => H - B - Math.max(0, v) / top * (H - B - T), slot = (W - L) / Math.max(pts.length, 6), w = Math.min(24, slot - 4);
+  let grid = ""; for (let v = 0; v <= top + step / 2; v += step) grid += `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${eur(v)}</text>`;
+  const every = Math.ceil(52 / slot);
+  view.innerHTML = `<h1>Tu épargnes ${eur(avg)} par mois en moyenne</h1><p class="soft">Sur ${keys.length === 1 ? "le mois noté" : `les ${Math.min(12, keys.length)} derniers mois notés`}.</p>
+    <h2>Épargne totale à la fin de chaque mois</h2>
+    <div class="chart"><svg viewBox="0 0 ${W} ${H}">${grid}${pts.map(([i, v], k) => { const x = L + slot * k + slot / 2, y = Y(v), h = H - B - y, r = Math.min(4, h);
+      return `<g tabindex="0" role="img" aria-label="${mName(ms(i))} : ${eur(v)}" data-x="${x / W * 100}" data-t="${mName(ms(i))} : ${eur(v)}"><rect class="hit" x="${x - slot / 2}" y="0" width="${slot}" height="${H}"/><path class="bar" fill="var(--fill)" d="M${x - w / 2} ${H - B}v${-(h - r)}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - r}z"/>${k % every === 0 ? `<text x="${x}" y="${H - 7}" text-anchor="middle">${ABR[i % 12]} ${String(Math.floor(i / 12)).slice(2)}</text>` : ""}</g>`; }).join("")}</svg><div class="tip" hidden></div></div>
+    <h2>Mois par mois</h2><div class="scroll"><table><thead><tr><th>Mois</th><th>Épargné</th><th>% revenus</th><th>Total</th></tr></thead><tbody>
+    ${[...keys].reverse().map(k => { const inc = S.months[k].income, i = mi(k); return `<tr><td><button data-m="${k}" aria-label="Modifier ${mName(k)}">${ABR[i % 12]} ${Math.floor(i / 12)}</button></td><td>${eur(saved(k))}</td><td>${inc ? Math.round(saved(k) / inc * 100) + " %" : "–"}</td><td>${eur(sum(S.projects.filter(p => !p.archived || mi(p.archived) > i).map(p => balance(S, p, i))))}</td></tr>`; }).join("")}</tbody></table></div>`;
+  const tip = $(".tip", view);
+  view.querySelectorAll(".chart g").forEach(g => { const show = () => { tip.textContent = g.dataset.t; tip.style.left = Math.min(80, Math.max(20, g.dataset.x)) + "%"; tip.hidden = false; };
+    g.onpointerenter = g.onclick = g.onfocus = show; g.onpointerleave = ev => { if (ev.pointerType === "mouse") tip.hidden = true; }; g.onblur = () => tip.hidden = true; });
+  view.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { monthSel = b.dataset.m; location.hash = "#mois"; });
+}
+
+function download(name, type, text) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function vReglages() {
+  view.innerHTML = `<h1>Réglages</h1>
+    <form novalidate>${money("s-m", "Épargne prévue chaque mois", S.monthly || null, "Sert à proposer une répartition et à calculer tes dates.")}<p class="err" role="alert"></p><button class="main">Enregistrer</button></form>
+    <h2>Rappel mensuel</h2><p>Ajoute à ton agenda un rendez-vous qui revient tous les mois à 19 h.</p>
+    <label for="s-d">Jour du mois<select id="s-d">${Array.from({ length: 28 }, (_, k) => `<option ${k === 27 ? "selected" : ""}>${k + 1}</option>`).join("")}</select></label>
+    <div class="row"><button id="s-ics">Créer le rappel</button></div>
+    <h2>Sauvegarde</h2><p>Tes montants restent dans ce navigateur : ils ne sont envoyés nulle part. Si tu vides ton navigateur ou changes d'appareil, seul un export permet de les retrouver.</p>
+    <p class="soft">${S.lastExport ? "Dernier export le " + new Date(S.lastExport).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) + "." : "Aucun export pour l'instant."}</p>
+    <div class="row"><button id="s-ex">Exporter mes données</button><button id="s-im">Importer un fichier</button><input type="file" id="s-f" accept=".json,application/json" hidden></div>
+    <h2>Sur iPhone</h2><p>Ajoute l'app à l'écran d'accueil depuis le menu Partager de Safari <strong>avant</strong> de saisir tes données. Safari peut effacer celles d'un site peu visité, et l'app installée garde les siennes à part.</p>`;
+  $("form", view).onsubmit = e => { e.preventDefault(); const n = num($("#s-m").value) ?? 0; if (isNaN(n)) return $(".err", view).textContent = "Écris un nombre positif, par exemple 500."; $(".err", view).textContent = ""; S.monthly = n; if (save()) toast("Montant enregistré."); };
+  $("#s-ex").onclick = () => { S.lastExport = new Date().toISOString(); save(); download("mon-epargne-" + S.lastExport.slice(0, 10) + ".json", "application/json", JSON.stringify(S, null, 2)); render(); };
+  $("#s-im").onclick = () => $("#s-f").click();
+  $("#s-f").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; let d;
+    try { d = clean(JSON.parse(await f.text())); } catch (_) { return toast("Ce fichier n'est pas un export de Mon épargne. Rien n'a été modifié."); }
+    e.target.value = "";
+    dlg.innerHTML = `<h1>Remplacer tes données ?</h1><p>Le fichier contient ${d.projects.length} projet(s) et ${Object.keys(d.months).length} mois. Tout ce qui est dans l'app aujourd'hui sera remplacé.</p><div class="row"><button class="main" id="i-ok">Remplacer</button><button id="i-no">Annuler</button></div>`;
+    $("#i-no").onclick = () => dlg.close(); $("#i-ok").onclick = () => { S = d; if (save()) toast("Données importées."); dlg.close(); render(); }; dlg.showModal();
+  };
+  $("#s-ics").onclick = () => {
+    const day = Number($("#s-d").value), d = new Date(), p = x => String(x).padStart(2, "0");
+    let n = new Date(d.getFullYear(), d.getMonth(), day, 19); if (n < d) n = new Date(d.getFullYear(), d.getMonth() + 1, day, 19);
+    const at = h => `${n.getFullYear()}${p(n.getMonth() + 1)}${p(day)}T${h}0000`, stamp = d.toISOString().replace(/[-:]|\.\d+/g, "");
+    download("rappel-epargne.ics", "text/calendar", ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mon epargne//FR", "BEGIN:VEVENT", "UID:" + uid() + "@mon-epargne", "DTSTAMP:" + stamp, "DTSTART:" + at(19), "DTEND:" + at(20), "RRULE:FREQ=MONTHLY;BYMONTHDAY=" + day, "SUMMARY:Noter mon épargne du mois", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Noter mon épargne du mois", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"));
+  };
+}
+
+const pages = { "#projets": vProjets, "#mois": vMois, "#historique": vHisto, "#reglages": vReglages };
+function render() {
+  const h = pages[location.hash] ? location.hash : "#projets";
+  document.querySelectorAll("nav a").forEach(a => a.getAttribute("href") === h ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  pages[h]();
+}
+let lastW = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== lastW) { lastW = innerWidth; if (location.hash === "#historique") render(); } });
+addEventListener("hashchange", () => { render(); scrollTo(0, 0); view.focus({ preventScroll: true }); });
+// Si l'app est ouverte dans deux onglets, on reprend la dernière version enregistrée.
+addEventListener("storage", e => { if (e.key === KEY && e.newValue) { try { S = clean(JSON.parse(e.newValue)); if (dlg.open) dlg.close(); render(); } catch (_) {} } });
+render();
+if (damaged) toast("Tes données enregistrées sont illisibles. Une copie a été gardée ; importe ton dernier export depuis Réglages.");
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

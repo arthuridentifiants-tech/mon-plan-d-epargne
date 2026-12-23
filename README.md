@@ -1,18 +1,19 @@
-# Mon épargne
+# Mon plan d'épargne
 
-Petite application web pour suivre chaque mois une stratégie d'épargne par projet de vie.
+Application web pour suivre un plan d'épargne mois après mois : virements à valider, objectifs, provisions, bourse, échéances et simulation d'achat immobilier.
 
-- Une seule page, sans installation ni dépendance : ouvrir `index.html` suffit.
-- Les montants restent dans le navigateur. Ils ne sont jamais envoyés ni stockés dans ce dépôt.
-- Ne pas déposer ici un fichier exporté depuis l'app : il contient les montants.
+- **Aucun montant dans ce dépôt.** Les données restent dans le navigateur (localStorage). Le plan s'importe et s'exporte dans un fichier `.json` personnel.
+- **Ne jamais déposer ici un fichier exporté depuis l'appli** : il contient les montants.
+- Aucune dépendance : `index.html`, `style.css`, `core.js` (calculs) et `app.js` (interface).
+- `v1.html` est l'ancienne version. Elle garde ses propres données.
 
-## Mise en ligne
+## Services appelés
 
-Sur GitHub : Settings, Pages, « Deploy from a branch », branche `main`, dossier `/ (root)`.
+- Logos des entreprises : Parqet (désactivable dans Réglages).
+- Prix du Bitcoin et moyenne à 200 jours : Binance, sinon CoinGecko, seulement quand on appuie sur « Vérifier maintenant ».
 
-## Répartition proposée
+## Limites
 
-1. Chaque projet daté reçoit ce qu'il lui faut pour tenir son échéance, dans l'ordre : essentiel, important, plaisir.
-2. Le surplus suit les mêmes priorités, d'abord vers les projets sans échéance, puis vers les échéances les plus proches.
+Les intérêts, l'inflation et les gains de bourse ne sont pas projetés. Ce n'est pas un conseil financier.
 
-Les intérêts et l'inflation ne sont pas pris en compte dans les projections.
+Polices Bricolage Grotesque et Figtree sous licence SIL OFL, voir `fonts/`.
