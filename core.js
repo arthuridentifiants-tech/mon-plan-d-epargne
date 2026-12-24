@@ -80,8 +80,10 @@ function investAt(S, i) {
   const low = week(v.btc.low), high = week(v.btc.high);
   add("btc", "Bitcoin", "BTC", low, `${v.btc.bull ? v.btc.low : v.btc.high} € par semaine, marché ${v.btc.bull ? "haussier" : "baissier"}`);
   add("ftse", v.world.name, "ALL", week(v.world.weekly), v.world.desc);
-  const ahead = Math.max(0, i - nowI()) * v.cash.monthly;
-  const room = Math.max(0, v.cash.cap - invested(S, "cash", i - 1) - (i > nowI() ? ahead : 0));
+  // Mois du plan pas encore validés avant celui-ci : on suppose que la réserve se remplit comme prévu.
+  const base = Math.max(nowI(), startI(S)), cur = S.ledger[ms(base)] || {};
+  const ahead = Math.max(0, i - base - (i > base && (cur.cash || cur["i:cash"]) ? 1 : 0)) * v.cash.monthly;
+  const room = Math.max(0, v.cash.cap - invested(S, "cash", i - 1) - ahead);
   add("cash", v.cash.name, v.cash.tick, Math.min(v.cash.monthly, room), v.cash.desc);
   // Répartition au plus juste : on arrondit, puis on donne les euros restants aux plus grandes décimales.
   const W = sum(v.etfs.map(e => e.w)) || 1, whole = Math.floor(left), parts = v.etfs.map((e, k) => { const x = whole * e.w / W; return { e, k, a: Math.floor(x + 1e-9), f: r2(x - Math.floor(x + 1e-9)) }; });
@@ -92,6 +94,9 @@ function investAt(S, i) {
   return out;
 }
 
+// La réserve de cash peut être sur un compte à part : elle devient alors un virement.
+const cashApart = S => !!S.inv.cash.acct && S.inv.cash.acct !== S.invAcct;
+const cashAt = (S, i) => (investAt(S, i).find(a => a.id === "cash") || { amt: 0 }).amt;
 // Virements du mois, à partir du compte qui reçoit le salaire.
 function transfersAt(S, i) {
   const out = [], ex = expensesAt(S, i), acct = id => (S.accounts.find(a => a.id === id) || {}).name || id;
@@ -100,7 +105,8 @@ function transfersAt(S, i) {
     const gs = S.goals.filter(g => g.env === v.id).map(g => [g, goalAmt(S, g, i)]).filter(x => x[1] > 0);
     if (gs.length) out.push({ id: "e:" + v.id, to: acct(v.acct), name: v.name, amt: sum(gs.map(x => x[1])), parts: gs.map(([g, a]) => ({ id: g.id, name: g.name, amt: a })), desc: v.how || "", c: v.color });
   }
-  const daily = ex.filter(e => e.acct === S.invAcct), b = Math.max(0, bourseAt(S, i));
+  const daily = ex.filter(e => e.acct === S.invAcct), apart = cashApart(S) ? cashAt(S, i) : 0, b = r2(Math.max(0, bourseAt(S, i)) - apart);
+  if (apart) out.push({ id: "cash", asset: "cash", to: acct(S.inv.cash.acct), name: "réserve de cash", amt: apart, desc: S.inv.cash.desc, c: "--bourse" });
   out.push({ id: "tr", to: acct(S.invAcct), name: "Bourse et dépenses du mois", amt: r2(sum(daily.map(e => e.amount)) + b), desc: `${eur(b)} à investir et ${eur(sum(daily.map(e => e.amount)))} pour ${daily.map(e => e.name.toLowerCase()).join(", ") || "tes dépenses"}`, c: "--bourse" });
   return out;
 }
@@ -116,19 +122,20 @@ function changesAt(S, i) {
   for (const id of new Set([...a, ...b].map(t => t.id))) { const x = a.find(t => t.id === id), y = b.find(t => t.id === id), p = x ? x.amt : 0, q = y ? y.amt : 0; if (p !== q) out.push({ id, name: (y || x).to + ", " + (y || x).name, from: p, to: q }); }
   return out;
 }
-const tasksAt = (S, i) => S.tasks.filter(t => t.month ? mi(t.month) === i : i >= startI(S) && t.yearly === i % 12 + 1);
+const envAt = (S, id, i) => r2(sum(S.goals.filter(g => g.env === id).map(g => goalAmt(S, g, i))));
+const tasksAt = (S, i) => S.tasks.filter(t => t.month ? mi(t.month) === i : i >= startI(S) && (t.monthly ? !t.env || envAt(S, t.env, i) > 0 : t.yearly === i % 12 + 1));
 
 function actionsAt(S, i) {
   const G = [], m = ms(i), led = S.ledger[m] || {};
   const mk = a => ({ ...a, done: led[a.id] || null });
   G.push({ title: "Mes virements", list: transfersAt(S, i).map(t => mk({ ...t, kind: "transfer", title: t.to + " : " + t.name })) });
-  G.push({ title: "Mes investissements", list: investAt(S, i).filter(a => a.amt > 0 || led["i:" + a.id]).map(a => mk({ id: "i:" + a.id, kind: "invest", asset: a.id, title: a.name, amt: a.amt, desc: a.desc, c: "--bourse" })) });
+  G.push({ title: "Mes investissements", list: investAt(S, i).filter(a => (a.amt > 0 && !(a.id === "cash" && cashApart(S))) || led["i:" + a.id]).map(a => mk({ id: "i:" + a.id, kind: "invest", asset: a.id, title: a.name, amt: a.amt, desc: a.desc, c: "--bourse" })) });
   const pays = S.goals.map(g => [g, paysAt(S, g, i)]).filter(x => x[1] > 0);
   if (pays.length) G.push({ title: "À payer ce mois-ci", list: pays.map(([g, a]) => mk({ id: "p:" + g.id, kind: "pay", goal: g.id, title: "Payer : " + g.name, amt: a, desc: `Vire la somme depuis ${(S.envs.find(e => e.id === g.env) || {}).name || "ton enveloppe"} avant le prélèvement.`, c: "--ldds" })) });
   const todo = [], ch = changesAt(S, i);
   if (ch.length) todo.push({ id: "chg", title: "Modifier mes virements automatiques", desc: ch.map(c => `${c.name} : ${eur(c.from)} → ${eur(c.to)}`).join("\n") });
   todo.push({ id: "btc", title: "Vérifier la règle Bitcoin", desc: "Compare le prix à sa moyenne des 200 derniers jours, dans l'onglet Bourse." });
-  tasksAt(S, i).forEach(t => todo.push({ id: "k:" + t.id, title: t.title, desc: t.text }));
+  tasksAt(S, i).forEach(t => todo.push({ id: "k:" + t.id, title: t.title, desc: t.text, ...(t.env ? { amt: envAt(S, t.env, i) } : {}) }));
   if (S.house.signed && mi(S.house.signed) === i) S.goals.filter(g => g.useAt === "house").forEach(g => { const b = balance(S, g, i); if (b > 0 || led["p:" + g.id]) todo.push({ id: "p:" + g.id, kind: "pay", goal: g.id, amt: b, title: "Utiliser : " + g.name, desc: "Débloque la somme pour l'achat de la maison." }); });
   if (S.baby.month && mi(S.baby.month) === i) S.goals.filter(g => g.useAt === "baby").forEach(g => { const b = balance(S, g, i); if (b > 0 || led["p:" + g.id]) todo.push({ id: "p:" + g.id, kind: "pay", goal: g.id, amt: b, title: "Utiliser : " + g.name, desc: "Retire la somme pour l'arrivée du bébé." }); });
   G.push({ title: "À faire", list: todo.map(t => mk({ kind: "todo", c: "--ink", ...t })) });
@@ -180,7 +187,8 @@ function clean(d) {
   S.envs.forEach(e => { if (!/^--[a-z]+$/.test(e.color)) e.color = "--ldds"; });
   arr("goals").forEach(g => { id(g.id); id(g.env); g.name = t(g.name); n(g.target); n(g.initial); g.kind = g.kind === "prov" ? "prov" : "goal"; g.plan = (g.plan || []).map(p => ({ from: M(p.from), to: M(p.to), amount: n(p.amount) })); g.pays = (g.pays || []).map(p => p.at ? { at: M(p.at), amount: n(p.amount) } : { month: n(p.month), amount: n(p.amount) }); if (g.deadline) M(g.deadline); });
   arr("setup").forEach(x => { id(x.id); if (x.items) Object.values(x.items).forEach(n); });
-  arr("tasks").forEach(x => { id(x.id); if (x.month) M(x.month); else n(x.yearly); });
+  arr("tasks").forEach(x => { id(x.id); if (x.env) id(x.env); if (x.month) M(x.month); else if (x.monthly) x.monthly = true; else n(x.yearly); });
+  if (S.inv.cash.acct) id(S.inv.cash.acct);
   for (const k of ["strategy", "notes", "buys", "adjust"]) arr(k);
   arr("stocks").forEach(x => { id(x.id); if (x.isin && !/^[A-Z0-9]{12}$/.test(x.isin)) x.isin = ""; if (x.url && !/^https:\/\/claude\.ai\//.test(x.url)) x.url = ""; });
   S.buys.forEach(b => { n(b.amount); if (!/^\d{4}-\d\d-\d\d$/.test(b.date)) bad("date"); });

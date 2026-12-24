@@ -40,7 +40,16 @@ function pickFile() {
 function askImport(d) {
   const go = () => { S = d; save(); $("nav").hidden = false; if (dlg.open) dlg.close(); location.hash = "#mois"; render(); toast("Plan importé."); };
   if (!S) return go();
-  open(`<h1>Remplacer ton plan ?</h1><p>Le fichier contient ${d.goals.length} objectifs et ${Object.keys(d.ledger).length} mois validés. Tout ce qui est dans l'appli sera remplacé.</p>${buttons("Remplacer")}`, f => f.onsubmit = e => { e.preventDefault(); go(); });
+  // Mise à jour du plan : on peut garder ce qui a déjà été validé dans l'appli.
+  const fresh = !Object.keys(d.ledger).length && !d.buys.length, mine = Object.keys(S.ledger).length || S.buys.length || S.adjust.length || Object.keys(S.checks).length || S.setup.some(t => t.done);
+  const merge = () => {
+    for (const k of ["ledger", "buys", "checks", "values", "lastExport"]) d[k] = S[k];
+    d.adjust = S.adjust.filter(a => d.goals.some(g => g.id === a.goal));
+    d.setup.forEach(t => { const o = S.setup.find(x => x.id === t.id); if (o && o.done) t.done = o.done; });
+    d.goals.forEach(g => { const o = goal(g.id); if (o && o.used) g.used = o.used; });
+    d.house.signed = S.house.signed; d.baby.month = S.baby.month; for (const k of ["bull", "at", "price", "avg"]) if (S.inv.btc[k] !== undefined) d.inv.btc[k] = S.inv.btc[k];
+  };
+  open(`<h1>Remplacer ton plan ?</h1><p>Le fichier contient ${d.goals.length} objectifs et ${Object.keys(d.ledger).length} mois validés. ${fresh && mine ? "Tes montants et tes objectifs seront remplacés par ceux du fichier." : "Tout ce qui est dans l'appli sera remplacé."}</p>${fresh && mine ? `<label class="chk"><input type="checkbox" id="im-k" checked><span>Garder mes mois validés, mes achats et mes analyses</span></label>` : ""}${buttons("Remplacer")}`, f => f.onsubmit = e => { e.preventDefault(); if ($("#im-k") && $("#im-k").checked) merge(); go(); });
 }
 
 /* ---------- Ce mois ---------- */
@@ -74,7 +83,7 @@ function keep(sel) { const y = scrollY; save(); render(); scrollTo(0, y); const 
 function record(m, a, items, inv, amt) {
   const e = { at: clock().toISOString().slice(0, 10) };
   if (a.parts) { e.items = items || Object.fromEntries(a.parts.map(p => [p.id, p.amt])); e.amt = sum(Object.values(e.items)); }
-  else if (a.kind === "invest") { const x = amt ?? a.amt; e.inv = { [a.asset]: x }; e.amt = x; }
+  else if (a.asset) { const x = amt ?? a.amt; e.inv = { [a.asset]: x }; e.amt = x; }
   else if (a.kind === "pay") { const x = amt ?? a.amt; e.items = { [a.goal]: -x }; e.amt = x; if (a.title.startsWith("Utiliser")) goal(a.goal).used = m; }
   else if (a.amt != null) e.amt = a.amt;
   (S.ledger[m] = S.ledger[m] || {})[a.id] = e;
@@ -182,8 +191,8 @@ function vBourse() {
   <div class="card" id="btc"><h2 style="margin:0">Ma règle Bitcoin</h2><p>Au-dessus de sa moyenne des 200 derniers jours, j'achète <strong>${eur(v.btc.low)}</strong> par semaine. En dessous, <strong>${eur(v.btc.high)}</strong>, en prenant la différence sur le ${esc((v.etfs.find(e => e.main) || v.etfs[0] || {}).name)}.</p>
   <div class="seg" role="group" aria-label="Marché du Bitcoin"><button data-bull="1" aria-pressed="${!!v.btc.bull}">Haussier</button><button data-bull="0" aria-pressed="${!v.btc.bull}">Baissier</button></div>
   <p class="small soft" id="btc-r">${v.btc.at ? `Vérifié le ${new Date(v.btc.at).toLocaleDateString("fr-FR")} : ${Math.round(v.btc.price).toLocaleString("fr-FR")} $, moyenne ${Math.round(v.btc.avg).toLocaleString("fr-FR")} $.` : "Pas encore vérifié automatiquement."}</p><div class="row"><button id="btc-go">Vérifier maintenant</button></div></div>
-  <div class="card"><h2 style="margin:0">Ma réserve de cash</h2><div class="meter" style="--c:var(--bourse)"><i style="width:${pct(cash, v.cash.cap)}%"></i></div><div class="between"><span><strong>${eur(cash)}</strong> sur ${eur(v.cash.cap)}</span><span class="small soft">${esc(v.cash.tick)}</span></div>
-  <details><summary>Mes règles d'achat</summary><p>Seulement les entreprises de ma liste, après une baisse d'au moins 25 à 30 %, si les 3 étapes sont validées.</p><p>500 € maximum par entreprise, en 3 achats : après 48 h, un mois plus tard, puis après les prochains résultats.</p><p>Quand la réserve est pleine, les ${eur(v.cash.monthly)} par mois vont sur mes ETF. Après 18 mois sans occasion, tout part sur les ETF.</p></details></div>
+  <div class="card"><h2 style="margin:0">Ma réserve de cash</h2><div class="meter" style="--c:var(--bourse)"><i style="width:${pct(cash, v.cash.cap)}%"></i></div><div class="between"><span><strong>${eur(cash)}</strong> sur ${eur(v.cash.cap)}</span><span class="small soft">${esc(cashApart(S) ? (S.accounts.find(a => a.id === v.cash.acct) || {}).name : v.cash.tick)}</span></div>
+  <details><summary>Mes règles d'achat</summary><p>Seulement les entreprises de ma liste, après une baisse d'au moins 25 à 30 %, si les 3 étapes sont validées.</p><p>500 € maximum par entreprise, en 3 achats : après 48 h, un mois plus tard, puis après les prochains résultats.</p>${v.cash.half ? "<p>Jamais plus de la moitié de ma réserve pour une même entreprise. L'autre moitié reste prête pour la prochaine occasion.</p>" : ""}<p>Quand la réserve est pleine, les ${eur(v.cash.monthly)} par mois vont sur mes ETF. Après 18 mois sans occasion, tout part sur les ETF.</p></details></div>
   <div class="card"><h2 style="margin:0">Mon portefeuille</h2><p><strong>${eur(totalIn)}</strong> versés depuis ${mName(S.start)}.${known.length ? ` Valeur saisie : <strong>${eur(sum(known.map(worth)))}</strong>.` : ""}</p>
   <div class="bars" aria-hidden="true">${v.etfs.map((e, k) => `<i style="flex:${e.w};--c:var(${col[k % 5]})"></i>`).join("")}</div><p class="small">${v.etfs.map((e, k) => `<span style="white-space:nowrap"><span class="dot" style="--c:var(${col[k % 5]})"></span>${esc(e.name)} ${Math.round(e.w / w * 100)} %</span>`).join(" &nbsp; ")}</p>
   <div class="scroll"><table><thead><tr><th>Actif</th><th>Versé</th><th>Valeur</th></tr></thead><tbody>${list.map(a => `<tr><td>${esc(a.name)}</td><td>${eur(invested(S, a.id))}</td><td><button class="link" data-v="${esc(a.id)}">${worth(a.id) != null ? eur(worth(a.id)) : "Saisir"}</button></td></tr>`).join("")}</tbody></table></div><p class="small soft">La valeur est celle que tu lis dans ton application. Elle inclut ce que tu avais avant le plan.</p></div>
@@ -216,13 +225,13 @@ function editValue(id) {
   open(`<h1>${esc(a.name)}</h1>${c ? `<p class="soft">Dernière valeur saisie le ${new Date(c.date).toLocaleDateString("fr-FR")}.</p>` : ""}${field("v-v", "Valeur actuelle", c && c.v)}${buttons()}`, f => f.onsubmit = e => { e.preventDefault(); const x = num($("#v-v").value); if (x !== null && !(x >= 0)) return fail("Écris un montant positif."); if (x === null) delete S.values[id]; else S.values[id] = { v: x, date: clock().toISOString() }; commit("Valeur enregistrée."); });
 }
 function editStock(id) {
-  const s = S.stocks.find(x => x.id === id), c = S.checks[id] || {}, buys = stockBuys(id), spent = sum(buys.map(b => b.amount)), cash = invested(S, "cash");
+  const s = S.stocks.find(x => x.id === id), c = S.checks[id] || {}, buys = stockBuys(id), spent = sum(buys.map(b => b.amount)), cash = invested(S, "cash"), limit = S.inv.cash.half ? Math.min(500, Math.max(spent, r2((cash + spent) / 2))) : 500;
   open(`<div class="row" style="margin:0;flex-wrap:nowrap">${logo({ tick: s.id, isin: s.isin })}<div><h1>${esc(s.name)}</h1><p class="soft">${esc(s.desc)}</p></div></div>
   ${s.excluded ? `<div class="card sun"><strong>Cette méthode ne marche pas pour une banque ou une assurance.</strong> La dette et le cash ne s'y lisent pas de la même façon. Je passe mon tour.</div>` : ""}
   ${s.refValue ? `<div class="card tint"><h3>Mon analyse de décembre 2026</h3><p>Qualité ${val(s.quality)}/10, prix ${s.priceNote}/10. Cours de ${eur(s.refPrice)} le ${new Date(s.refDate).toLocaleDateString("fr-FR")}, valeur estimée ${eur(s.refValue)}.</p><p>Avec 25 % de marge, le prix d'achat maximum était de <strong>${eur(s.refValue * .75)}</strong>.</p>${s.url ? `<p><a href="${esc(s.url)}" target="_blank" rel="noopener">Ouvrir le rapport complet</a></p>` : ""}</div>` : ""}
   ${CHECKS.map(([t, d, l], a) => `<h2>${a + 1}. ${t}</h2><p class="small soft">${d}</p>${l.map(([n, x], k) => `<label class="chk"><input type="checkbox" data-c="${a}-${k}" ${(c["s" + a] || [])[k] ? "checked" : ""}><span><strong>${n}</strong><br><span class="small soft">${x}</span></span></label>`).join("")}`).join("")}
   <h2>Estimer sa valeur</h2><div class="three">${field("k-e", "Bénéfice par action", c.eps)}${field("k-p", "PER moyen", c.per)}${field("k-c", "Cours actuel", c.price)}</div>${s.cat === "cyclique" ? `<p class="small soft">Entreprise cyclique : prends le bénéfice moyen sur 7 à 10 ans.</p>` : ""}<p id="k-r"></p><div class="card tint" id="k-v" role="status"></div>
-  <h2>Mes achats</h2><p>${eur(spent)} sur ${eur(500)} maximum. Réserve de cash : ${eur(cash)}.</p>${buys.map(b => `<div class="between"><span>${new Date(b.date).toLocaleDateString("fr-FR")}</span><strong>${eur(b.amount)}</strong></div>`).join("")}<div class="two">${field("k-b", "Nouvel achat", null)}<div class="row"><button type="button" id="k-add">Noter l'achat</button></div></div>
+  <h2>Mes achats</h2><p>${eur(spent)} sur ${eur(limit)} maximum${limit < 500 ? ", la moitié de ma réserve" : ""}. Réserve de cash : ${eur(cash)}.</p>${buys.map(b => `<div class="between"><span>${new Date(b.date).toLocaleDateString("fr-FR")}</span><strong>${eur(b.amount)}</strong></div>`).join("")}<div class="two">${field("k-b", "Nouvel achat", null)}<div class="row"><button type="button" id="k-add">Noter l'achat</button></div></div>
   <label>Mes notes<textarea id="k-n">${esc(c.note)}</textarea></label>${buttons()}`, f => {
     logoFallback();
     const read = () => { const o = { s0: [], s1: [], s2: [] }; $$("[data-c]", dlg).forEach(x => { const [a, k] = x.dataset.c.split("-"); o["s" + a][k] = x.checked; }); return { ...o, eps: num($("#k-e").value), per: num($("#k-p").value), price: num($("#k-c").value), note: $("#k-n").value.trim(), at: clock().toISOString() }; };
@@ -231,7 +240,7 @@ function editStock(id) {
       const n = k => o["s" + k].filter(Boolean).length, okv = n(0) === 5, okw = n(1) === 3, okp = n(2) >= 2;
       $("#k-v").innerHTML = s.excluded ? "<strong>Hors méthode : je n'achète pas.</strong>" : okv && okw && okp ? `<strong class="good">Les 3 étapes sont validées.</strong> Attends 48 h avant le premier tiers.` : `<strong>Pas encore.</strong> Étape 1 : ${n(0)}/5. Étape 2 : ${n(1)}/3. Étape 3 : ${n(2)}/3, il en faut 2.`; };
     f.oninput = upd; upd();
-    $("#k-add").onclick = () => { const x = num($("#k-b").value); if (!(x > 0)) return fail("Indique le montant de l'achat."); if (spent + x > 500) return fail(`Ta limite est de 500 € par entreprise. Il reste ${eur(Math.max(0, 500 - spent))}.`); if (x > cash) return fail(`Ta réserve de cash est de ${eur(cash)}.`); S.checks[id] = read(); S.buys.push({ id: uid(), stock: id, date: clock().toISOString().slice(0, 10), amount: x }); commit("Achat noté, réserve de cash mise à jour."); };
+    $("#k-add").onclick = () => { const x = num($("#k-b").value); if (!(x > 0)) return fail("Indique le montant de l'achat."); if (r2(spent + x) > limit) return fail(`Ta limite est de ${eur(limit)} pour cette entreprise. Il reste ${eur(Math.max(0, r2(limit - spent)))}.`); if (x > cash) return fail(`Ta réserve de cash est de ${eur(cash)}.`); S.checks[id] = read(); S.buys.push({ id: uid(), stock: id, date: clock().toISOString().slice(0, 10), amount: x }); commit("Achat noté, réserve de cash mise à jour."); };
     f.onsubmit = e => { e.preventDefault(); const o = read(); if ([o.eps, o.per, o.price].some(x => x !== null && isNaN(x))) return fail("Un nombre n'est pas valide."); S.checks[id] = o; commit("Analyse enregistrée."); };
   });
 }

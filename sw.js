@@ -1,5 +1,5 @@
 // Réseau d'abord (pour recevoir les mises à jour), copie locale si hors connexion.
-const CACHE = "mon-plan-2";
+const CACHE = "mon-plan-3";
 const FILES = ["./", "style.css", "core.js", "app.js", "v1.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "fonts/bricolage-grotesque-latin-700-normal.woff2", "fonts/bricolage-grotesque-latin-800-normal.woff2", "fonts/figtree-latin-400-normal.woff2", "fonts/figtree-latin-600-normal.woff2", "fonts/figtree-latin-700-normal.woff2"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener("activate", e => e.waitUntil(caches.delete("mon-epargne").then(() => self.clients.claim())));
