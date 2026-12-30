@@ -1,5 +1,5 @@
 // Réseau d'abord (pour recevoir les mises à jour), copie locale si hors connexion.
-const CACHE = "suivi-3";
+const CACHE = "suivi-4";
 const FILES = ["./", "style.css", "app.js", "manifest.webmanifest", "icon-192.png", "../fonts/bricolage-grotesque-latin-700-normal.woff2", "../fonts/bricolage-grotesque-latin-800-normal.woff2", "../fonts/figtree-latin-400-normal.woff2", "../fonts/figtree-latin-600-normal.woff2", "../fonts/figtree-latin-700-normal.woff2"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));

@@ -75,7 +75,9 @@ function expected(pots, i, gross = false) {
   return r2(t);
 }
 const allPots = () => S.plan.pots.map(p => p.id), hit = (g, b) => b >= g.target * .998;
-const gap = g => { const b = balance(g.pots, Infinity, g.gross), G = r2(expected(g.pots, dueI(), g.gross) - b); return hit(g, b) ? 0 : Math.max(0, G); };
+// Retraits prévus par le plan mais déjà cochés en avance (virement de départ, facture) : ils ne sont pas un retard.
+const early = g => sum(Object.keys(S.done).map(mi).filter(i => i > dueI()).flatMap(i => rowsAt(i).filter(r => doneAt(i)[r.id] && !(g.gross && r.group === "bills")).map(r => Math.min(0, sum(g.pots.map(p => r.moves[p] || 0))))));
+const gap = g => { const b = balance(g.pots, Infinity, g.gross), G = r2(expected(g.pots, dueI(), g.gross) + early(g) - b); return hit(g, b) ? 0 : Math.max(0, G); };
 function nextBill(g) {
   const l = S.plan.bills.filter(b => Object.keys(b.moves).some(k => g.pots.includes(k)));
   for (let i = first(); i < last() + 14; i++) for (const b of l) if (falls(b, i) && !doneAt(i)[b.id]) return { b, i };
