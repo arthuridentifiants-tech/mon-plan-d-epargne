@@ -13,7 +13,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0)
 const txt = s => esc(s).replace(/(\d) (?=\d{3}|€)/g, "$1\u00a0");
 const num = s => { s = String(s).replace(/[\s\u00a0\u202f€]/g, "").replace(",", "."); return /^\d+(\.\d+)?$/.test(s) ? r2(Number(s)) : NaN; };
 const icon = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, CHECK = icon("M5 12.5l4.5 4.5L19 7.5");
-const COLORS = ["blue", "green", "violet", "orange", "ink"], color = c => `--c:var(--${COLORS.includes(c) ? c : "ink"})`;
+const COLORS = ["blue", "green", "violet", "orange", "slate", "ink"], color = c => `--c:var(--${COLORS.includes(c) ? c : "ink"})`;
 
 /* ---------- Données ---------- */
 let S = null; // { btc: { "2027-01": { bull, price, avg, day, final } }, plan, done: { "2027-01": { ligne: { a: montant, m: { poche: +/- } } } }, adjust: [{ pot, month, amount }], saved }
@@ -25,9 +25,9 @@ function clean(d) {
   if (mi(M(p.start)) > mi(M(p.end))) bad();
   p.banks = p.banks || {}; for (const b of Object.values(p.banks)) { b.name = t(b.name); if (!/^data:image\/(png|webp|jpeg);base64,[\w+/=]+$/.test(b.logo || "")) b.logo = ""; }
   arr(p.envs).forEach(e => id(e.id)); arr(p.groups).forEach(g => id(g.id));
-  for (const l of arr(p.lines)) { id(l.id); arr(l.steps).forEach(s => { M(s.from); M(s.to); n(s.amount); if (s.bear != null) n(s.bear); s.moves = moves(s.moves); }); }
+  for (const l of arr(p.lines)) { id(l.id); if (l.pot && !pots.has(l.pot)) bad(); arr(l.steps).forEach(s => { M(s.from); M(s.to); n(s.amount); if (s.bear != null) n(s.bear); s.moves = moves(s.moves); }); }
   for (const l of [...arr(p.once), ...arr(p.bills)]) { id(l.id); l.at ? M(l.at) : n(l.month); n(l.amount); l.moves = moves(l.moves); }
-  for (const g of arr(p.goals)) { id(g.id); arr(g.pots).forEach(x => pots.has(x) || bad()); if (g.kind !== "bills") { n(g.target); M(g.date); } if (g.step) { n(g.step.amount); M(g.step.date); } if (g.retire) { n(g.retire.after); n(g.retire.rate); arr(g.retire.ages).forEach(a => { n(a.age); M(a.date); }); } }
+  for (const g of arr(p.goals)) { id(g.id); arr(g.pots).forEach(x => pots.has(x) || bad()); if (g.kind !== "bills") { n(g.target); M(g.date); } if (g.retire && g.retire.pots) arr(g.retire.pots).forEach(x => pots.has(x) || bad()); if (g.step) { n(g.step.amount); M(g.step.date); } if (g.retire) { n(g.retire.after); n(g.retire.rate); arr(g.retire.ages).forEach(a => { n(a.age); M(a.date); }); } }
   const done = {}; for (const [m, l] of Object.entries(d.done || {})) { M(m); for (const [k, v] of Object.entries(l)) { id(k); n(v.a); moves(v.m); } done[m] = l; }
   const adjust = arr(d.adjust || []); adjust.forEach(a => { pots.has(a.pot) || bad(); M(a.month); n(a.amount); });
   if (p.btc) { n(p.btc.low); n(p.btc.high); }
@@ -62,7 +62,7 @@ function rowsAt(i) {
   if (memo.has(i)) return memo.get(i);
   const P = S.plan, out = [
     ...P.once.filter(o => falls(o, i)).map(o => ({ ...o, group: "once" })),
-    ...P.lines.map(l => { const s = stepAt(l, i), a = amountAt(l, i), was = i > first() ? amountAt(l, i - 1) : a; return { ...l, desc: (s.bear != null && isBear(i) && s.bearDesc) || s.desc || l.desc, amount: a, moves: s.moves || {}, base: s.base || 0, was: was !== a ? was : null }; }).filter(l => l.amount > 0),
+    ...P.lines.map(l => { const s = stepAt(l, i), a = amountAt(l, i), was = i > first() ? amountAt(l, i - 1) : a; return { ...l, desc: (s.bear != null && isBear(i) && s.bearDesc) || s.desc || l.desc, amount: a, alt: s.bear != null ? (a === s.bear ? s.amount : s.bear) : null, moves: l.pot ? { [l.pot]: a } : s.moves || {}, base: s.base || 0, was: was !== a ? was : null }; }).filter(l => l.amount > 0),
     ...P.bills.filter(b => falls(b, i)).map(b => ({ ...b, group: "bills" }))];
   memo.set(i, out); return out;
 }
@@ -83,25 +83,46 @@ function balance(pots, upTo = Infinity, gross = false) {
   for (const a of S.adjust) if (pots.includes(a.pot) && mi(a.month) <= upTo) t += a.amount;
   return r2(t);
 }
-// Solde prévu à la fin du mois i.
+// Solde prévu à la fin du mois i. Un achat validé avant que le marché du Bitcoin ne change garde le montant prévu ce jour-là.
 function expected(pots, i, gross = false) {
   let t = sum(S.plan.pots.filter(p => pots.includes(p.id)).map(p => p.start));
-  for (let k = first(); k <= i; k++) for (const r of rowsAt(k)) if (!(gross && r.group === "bills")) for (const p of pots) t += r.moves[p] || 0;
+  for (let k = first(); k <= i; k++) for (const r of rowsAt(k)) if (!(gross && r.group === "bills")) { const x = doneAt(k)[r.id], alt = r.alt != null && x && x.a === r.alt; for (const p of pots) t += alt && p === r.pot ? r.alt : r.moves[p] || 0; }
   return r2(t);
 }
-const allPots = () => S.plan.pots.map(p => p.id), hit = (g, b) => b >= g.target * .998;
+const allPots = () => S.plan.pots.map(p => p.id);
 // Retraits prévus par le plan mais déjà cochés en avance (virement de départ, facture) : ils ne sont pas un retard.
-const early = g => sum(Object.keys(S.done).map(mi).filter(i => i > dueI()).flatMap(i => rowsAt(i).filter(r => doneAt(i)[r.id] && !(g.gross && r.group === "bills")).map(r => Math.min(0, sum(g.pots.map(p => r.moves[p] || 0))))));
-const gap = g => { const b = balance(g.pots, Infinity, g.gross), G = r2(expected(g.pots, dueI(), g.gross) + early(g) - b); return hit(g, b) ? 0 : Math.max(0, G); };
-function nextBill(g) {
-  const l = S.plan.bills.filter(b => Object.keys(b.moves).some(k => g.pots.includes(k)));
-  for (let i = first(); i < last() + 14; i++) for (const b of l) if (falls(b, i) && !doneAt(i)[b.id]) return { b, i };
-  return null;
+const early = (pots, gross) => sum(Object.keys(S.done).map(mi).filter(i => i > dueI()).flatMap(i => rowsAt(i).filter(r => doneAt(i)[r.id] && !(gross && r.group === "bills")).map(r => Math.min(0, sum(pots.map(p => r.moves[p] || 0))))));
+const due = (pots, gross) => r2(expected(pots, dueI(), gross) + early(pots, gross));
+// Objectifs d'une enveloppe qui se remplissent l'un après l'autre : le surplus d'un objectif plein va au suivant.
+const chain = env => S.plan.goals.filter(g => g.env === env && !g.kind && !g.auto && !g.retire && !g.sub && !g.gross && g.pots.length === 1);
+function share(env, val) {
+  const l = chain(env), v = l.map(g => val(g.pots)), out = l.map((g, k) => Math.max(0, Math.min(g.target, v[k])));
+  let rest = r2(sum(v) - sum(out));
+  if (rest > 0) l.forEach((g, k) => { const x = Math.min(rest, g.target - out[k]); out[k] = r2(out[k] + x); rest = r2(rest - x); });
+  else [...l.keys()].sort((a, b) => !!l[a].funded - !!l[b].funded || b - a).forEach(k => { const x = Math.min(-rest, out[k]); out[k] = r2(out[k] - x); rest = r2(rest + x); });
+  return { of: g => out[l.indexOf(g)], rest };
+}
+const target = g => g.auto ? Math.floor(expected(g.pots, mi(g.date)) / 100) * 100 : g.target;
+const have = g => chain(g.env).includes(g) ? share(g.env, p => balance(p)).of(g) : balance(g.pots, Infinity, g.gross);
+function gap(g) {
+  if (g.kind === "bills") return billRows(g).every(x => x.got >= x.b.amount) ? 0 : Math.max(0, r2(due(g.pots, true) - balance(g.pots, Infinity, true)));
+  if (chain(g.env).includes(g)) return Math.max(0, r2(share(g.env, p => due(p)).of(g) - have(g)));
+  return !g.auto && have(g) >= g.target ? 0 : Math.max(0, r2(due(g.pots, g.gross) - have(g)));
+}
+// Prochaine échéance de chaque facture, par date : l'argent disponible couvre d'abord la plus proche.
+function billRows(g) {
+  const l = S.plan.bills.filter(b => Object.keys(b.moves).some(k => g.pots.includes(k))).map(b => { for (let i = first(); i < last() + 14; i++) if (falls(b, i) && !doneAt(i)[b.id]) return { b, i }; }).filter(Boolean).sort((x, y) => x.i - y.i);
+  const bal = balance(g.pots), from = Math.max(first(), dueI() + 1); let left = Math.max(0, bal), need = 0;
+  for (const x of l) {
+    let fut = 0; for (let k = from; k <= Math.min(x.i, last()); k++) for (const r of rowsAt(k)) if (r.group !== "bills" && !doneAt(k)[r.id]) for (const p of g.pots) fut += r.moves[p] || 0;
+    need += x.b.amount; x.got = r2(Math.min(left, x.b.amount)); left = r2(left - x.got); x.short = r2(need - bal - fut);
+  }
+  l.rest = left; return l;
 }
 // Capital estimé à une date : solde réel, versements prévus par le plan, puis « after » par mois ; rendement annuel hors inflation.
 function capital(g, end) {
-  const r = Math.pow(1 + g.retire.rate / 100, 1 / 12) - 1; let t = balance(g.pots);
-  for (let i = Math.max(nowI(), first()); i <= end; i++) { t *= 1 + r; t += i > last() ? g.retire.after : sum(rowsAt(i).filter(x => !doneAt(i)[x.id]).flatMap(x => g.pots.map(p => x.moves[p] || 0))); }
+  const r = Math.pow(1 + g.retire.rate / 100, 1 / 12) - 1; const pots = g.retire.pots || g.pots; let t = balance(pots);
+  for (let i = Math.max(nowI(), first()); i <= end; i++) { t *= 1 + r; t += i > last() ? g.retire.after : sum(rowsAt(i).filter(x => !doneAt(i)[x.id]).flatMap(x => pots.map(p => x.moves[p] || 0))); }
   return t;
 }
 const about = n => "≈ " + eur(Math.round(n / 5000) * 5000);
@@ -109,11 +130,11 @@ function retireView(g) {
   if (!g.retire) return "";
   const y = Math.floor(last() / 12);
   return `<div class="ages">${g.retire.ages.map(a => `<div><span class="soft small">À ${a.age} ans, vers ${a.date.slice(0, 4)}</span><strong class="n">${about(capital(g, mi(a.date)))}</strong></div>`).join("")}</div>
-  <p class="small soft">Avec <button class="edit" data-after="${g.id}" aria-label="Changer le versement mensuel après ${y}"><span>${eur(g.retire.after)}</span></button> par mois après ${y}. En euros d'aujourd'hui, avec ${String(g.retire.rate).replace(".", ",")} % de gains par an au-dessus de l'inflation. C'est une estimation.</p>`;
+  <p class="small soft">Avec <button class="edit" data-after="${g.id}" aria-label="Changer le versement mensuel après ${y}"><span>${eur(g.retire.after)}</span></button> par mois après ${y}. En euros d'aujourd'hui, avec ${String(g.retire.rate).replace(".", ",")} % de gains par an au-dessus de l'inflation.${g.retire.pots ? " Ta crypto est comptée." : ""} C'est une estimation.</p>`;
 }
 function health() {
   if (nowI() < first() && !Object.keys(S.done).length) return ["wait", "Départ en " + mName(first())];
-  const gs = S.plan.goals.filter(g => g.kind !== "bills" && !g.sub), late = sum(gs.map(gap));
+  const gs = S.plan.goals.filter(g => !g.sub), late = sum(gs.map(gap));
   if (late > 5) return ["bad", "En retard de " + eur0(late)];
   const e = expected(allPots(), clampM(nowI())), b = balance(allPots());
   return nowI() >= first() && b > e + 5 && isFull(clampM(nowI())) && Object.keys(S.done).some(m => mi(m) > nowI()) ? ["", "En avance sur le plan"] : ["", "Sur la bonne lancée"];
@@ -211,41 +232,50 @@ function vMois() {
 }
 
 /* ---------- Progression ---------- */
-function goalView(g) {
-  const b = balance(g.pots, Infinity, g.gross);
-  let target, line, st, stc = "", mark = "";
-  if (g.kind === "bills") {
-    const nx = nextBill(g); if (!nx) return "";
-    target = nx.b.amount; const fut = nx.i > nowI() ? sum(Array.from({ length: Math.max(0, Math.min(nx.i, last()) - clampM(nowI()) + 1) }, (_, k) => clampM(nowI()) + k).flatMap(k => rowsAt(k).filter(r => r.group !== "bills" && !doneAt(k)[r.id]).map(r => sum(g.pots.map(p => r.moves[p] || 0))))) : 0;
-    line = `${esc(nx.b.short || nx.b.title)}, ${mName(nx.i)}`; [stc, st] = b >= target ? ["", "Prêt"] : b + fut >= target ? ["", "Dans les temps"] : ["bad", "Il manque " + eur0(target - b - fut)];
-  } else {
-    target = g.target;
-    if (g.funded && hit(g, b)) return `<div class="goal between"><span class="ok">${CHECK}<strong>${esc(g.title)}</strong></span><button class="edit" data-goal="${g.id}" aria-label="Corriger le solde : ${esc(g.title)}"><span class="n">${eur(b)}</span></button></div>`;
-    const late = gap(g), step = g.step && b < g.step.amount * .998 ? g.step : null;
-    line = hit(g, b) ? "" : step ? `D'abord ${eur(step.amount)}, fin ${mName(mi(step.date))}` : `${g.retire ? "Étape de" : "Prévu"} fin ${mName(mi(g.date))}`;
-    [stc, st] = hit(g, b) ? ["", "Atteint"] : nowI() < first() && !Object.keys(S.done).length ? ["wait", "Dès " + mName(first())] : late > 5 ? ["bad", "Retard de " + eur0(late)] : ["", "Dans les temps"];
-    if (g.step) mark = `<b style="left:${g.step.amount / g.target * 100}%"></b>`;
-  }
-  const p = Math.max(0, Math.min(100, b / target * 100));
-  return `<div class="goal"><div class="between"><h3>${esc(g.retire ? g.retire.title : g.title)}</h3><button class="edit" data-goal="${g.id}" aria-label="Corriger le solde : ${esc(g.title)}"><span class="n">${eur(b)}</span> <small class="soft">/ ${eur(target)}</small></button></div>
+const waiting = () => nowI() < first() && !Object.keys(S.done).length;
+const goalRow = (title, b, max, line, st, stc = "", more = "", mark = "") => { const p = max ? Math.max(0, Math.min(100, b / max * 100)) : 100; return `<div class="goal"><div class="between"><h3>${esc(title)}</h3><span class="val"><span class="n">${eur(b)}</span>${max ? ` <small class="soft">/ ${eur(max)}</small>` : ""}</span></div>
   <div class="bar" role="img" aria-label="${Math.floor(p)} %"><i style="width:${p}%"></i>${mark}</div>
-  <div class="between small"><span class="soft">${[line, g.note ? txt(g.note) : ""].filter(Boolean).join("<br>")}</span><span class="st ${stc}">${st}</span></div>${retireView(g)}</div>`;
+  <div class="between small"><span class="soft">${line}</span><span class="st ${stc}">${st}</span></div>${more}</div>`; };
+const flat = (title, b, ok) => `<div class="goal between"><span class="ok">${ok ? CHECK : ""}<strong>${title}</strong></span><span class="n">${eur(b)}</span></div>`;
+function goalView(g) {
+  const b = have(g), T = target(g), full = b >= T, late = gap(g);
+  if (g.funded && full) return flat(esc(g.title), b, true);
+  const step = g.step && b < g.step.amount ? g.step : null;
+  const line = full ? "" : step ? `D'abord ${eur(step.amount)}, fin ${mName(mi(step.date))}` : `${g.auto || g.retire ? "Étape de" : "Prévu"} fin ${mName(mi(g.date))}`;
+  const [stc, st] = late > 5 ? ["bad", "Retard de " + eur0(late)] : full ? ["", g.auto || g.retire ? "Étape atteinte" : "Atteint"] : waiting() ? ["wait", "Dès " + mName(first())] : ["", "Dans les temps"];
+  return goalRow(g.retire ? g.retire.title : g.title, b, full && (g.auto || g.retire) ? 0 : T, [line, g.note ? txt(g.note) : ""].filter(Boolean).join("<br>"), st, stc, retireView(g), g.step ? `<b style="left:${g.step.amount / g.target * 100}%"></b>` : "");
+}
+function envGoals(env) {
+  const gs = S.plan.goals.filter(g => g.env === env), bills = gs.filter(g => g.kind === "bills").map(g => [g, billRows(g)]);
+  const rows = bills.flatMap(([g, l]) => { let late = gap(g); return l.map(x => {
+    const full = x.got >= x.b.amount, here = full ? 0 : late, miss = r2(x.short - late); if (!full) late = 0;
+    const [stc, st] = full ? ["", x.i <= nowI() ? "À payer" : "Prêt"] : here > 5 ? ["bad", "Retard de " + eur0(here)] : waiting() ? ["wait", "Dès " + mName(first())] : x.i > last() ? ["wait", "Après le plan"] : miss > 5 && x.short > 5 ? ["bad", "Il manque " + eur0(x.short)] : ["", "Dans les temps"];
+    return { i: x.i, h: goalRow(x.b.short || x.b.title, x.got, x.b.amount, cap(mName(x.i)) + (x.b.approx ? ", estimé" : ""), st, stc) }; }); }).sort((a, b) => a.i - b.i).map(x => x.h);
+  const rest = r2(sum(bills.map(x => x[1].rest)) + (chain(env).length ? share(env, p => balance(p)).rest : 0));
+  return rows.join("") + gs.filter(g => g.kind !== "bills").map(goalView).join("") + (rest > 0 ? flat(bills.length ? "En plus, pour les factures suivantes" : "En plus de tes objectifs", rest) : "");
+}
+// Corrige le solde d'une enveloppe : l'écart va à la première poche concernée, sans jamais la rendre négative.
+function fixEnv(env, x) {
+  const all = S.plan.pots.filter(p => p.env === env).map(p => p.id), c = chain(env), open = c.find(g => have(g) < g.target);
+  let d = r2(x - balance(all)); const order = [...new Set([...(open ? open.pots : []), ...all])];
+  if (d > 0) return S.adjust.push({ pot: order[0], month: ms(nowI()), amount: d });
+  for (const p of order) { const y = Math.max(d, -Math.max(0, balance([p]))); if (y < 0) { S.adjust.push({ pot: p, month: ms(nowI()), amount: r2(y) }); d = r2(d - y); } }
 }
 function vProg() {
-  const P = S.plan, tot = balance(allPots()), [hc, ht] = health(), end = last(), due = dueI();
+  const P = S.plan, tot = balance(allPots()), [hc, ht] = health(), end = last(), lim = dueI();
   let full = 0; for (let i = first(); i <= end; i++) if (isFull(i)) full++;
-  const cell = i => { const [d, n] = tally(i), late = i <= due && d < n; return `<button data-m="${i}" class="${d === n ? "full" : d ? "part" : ""} ${late ? "late" : i === nowI() ? "now" : ""}" style="--p:${d / n * 100}%" aria-label="${cap(mName(i))} : ${d} sur ${n}">${d === n ? CHECK : MOIS[i % 12][0].toUpperCase()}</button>`; };
+  const cell = i => { const [d, n] = tally(i), late = i <= lim && d < n; return `<button data-m="${i}" class="${d === n ? "full" : d ? "part" : ""} ${late ? "late" : i === nowI() ? "now" : ""}" style="--p:${d / n * 100}%" aria-label="${cap(mName(i))} : ${d} sur ${n}">${d === n ? CHECK : MOIS[i % 12][0].toUpperCase()}</button>`; };
   const years = []; for (let y = Math.floor(first() / 12); y <= Math.floor(end / 12); y++) years.push(y);
   view.innerHTML = `<div class="card hero top" style="margin-top:0"><p class="soft">Mon épargne</p><h1 class="n">${eur0(tot)}</h1><span class="pill ${hc}">${hc === "wait" ? "" : hc === "bad" ? icon("M12 6v7M12 17.5v.1") : CHECK}${ht}</span>
   <div class="chart" id="chart"></div><div class="key small soft"><span>Validé</span><span>Prévu</span></div></div>
   <div class="card"><div class="between"><h2>Mes mois</h2><span class="soft"><strong style="color:var(--ink)">${full}</strong> terminé${full > 1 ? "s" : ""} sur ${end - first() + 1}</span></div>
   ${years.map(y => `<div class="year"><strong class="small">${y}</strong><div class="months">${Array.from({ length: 12 }, (_, k) => y * 12 + k).map(i => i < first() || i > end ? "<span></span>" : cell(i)).join("")}</div></div>`).join("")}</div>
-  ${P.envs.map(e => `<section class="card env" style="${color(e.color)}"><header><div class="between"><h2>${esc(e.name)}</h2><span class="n">${eur0(balance(P.pots.filter(p => p.env === e.id).map(p => p.id)))}</span></div><p>${esc(e.role)}</p></header><div class="goals">${P.goals.filter(g => g.env === e.id).map(goalView).join("")}</div></section>`).join("")}
-  <div class="foot"><p class="soft small">Les intérêts et les gains ne sont pas comptés. Pour corriger un solde, touche le montant.</p></div>
+  ${P.envs.map(e => `<section class="card env" style="${color(e.color)}"><header><div class="between"><h2>${esc(e.name)}</h2><button class="edit" data-env="${e.id}" aria-label="Corriger le solde : ${esc(e.name)}"><span class="n">${eur0(balance(P.pots.filter(p => p.env === e.id).map(p => p.id)))}</span></button></div><p>${esc(e.role)}</p></header><div class="goals">${envGoals(e.id)}</div></section>`).join("")}
+  <div class="foot"><p class="soft small">Les intérêts et les gains ne sont pas comptés. Pour corriger un solde, touche le total de l'enveloppe.</p></div>
   <div class="data"><button class="link" id="bk">Sauvegarder</button><button class="link" id="im">Importer un fichier</button></div>
   <p class="soft small" style="text-align:center">${S.saved ? "Dernière sauvegarde le " + new Date(S.saved).toLocaleDateString("fr-FR") : "Jamais sauvegardé"}</p>`;
   $$("[data-m]").forEach(b => b.onclick = () => { month = Number(b.dataset.m); location.hash = "#mois"; });
-  $$("[data-goal]").forEach(b => b.onclick = () => { const g = P.goals.find(x => x.id === b.dataset.goal), v = balance(g.pots, Infinity, g.gross); ask(g.title, "Solde réel aujourd'hui", v, "Corriger", x => { const c = r2(x - v); if (!c) return; S.adjust.push({ pot: g.pots[0], month: ms(nowI()), amount: c }); commit(`[data-goal="${g.id}"]`); toast("Solde corrigé.", () => { S.adjust.pop(); commit(); }); }); });
+  $$("[data-env]").forEach(b => b.onclick = () => { const e = P.envs.find(x => x.id === b.dataset.env), v = balance(P.pots.filter(p => p.env === e.id).map(p => p.id)); ask(e.name, "Solde réel aujourd'hui", v, "Corriger", x => { if (x === v) return; const old = S.adjust.slice(); fixEnv(e.id, x); commit(`[data-env="${e.id}"]`); toast("Solde corrigé.", () => { S.adjust = old; commit(); }); }); });
   $$("[data-after]").forEach(b => b.onclick = () => { const g = P.goals.find(x => x.id === b.dataset.after); ask(g.retire.title, `Versement par mois après ${Math.floor(last() / 12)}`, g.retire.after, "Enregistrer", v => { g.retire.after = v; commit(`[data-after="${g.id}"]`); }); });
   $("#bk").onclick = backup; $("#im").onclick = pick;
   drawChart();
@@ -259,7 +289,7 @@ function drawChart() {
   const path = l => l.map(([i, v], k) => (k ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join(""), e = real.at(-1), pe = plan.at(-1);
   let yrs = ""; for (let i = a + 1; i <= z; i++) if (i % 12 === 0) yrs += `<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H - B}" stroke="rgba(255,255,255,.12)"/><text x="${X(i)}" y="${H - 6}">${i / 12}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Épargne validée : ${eur0(e[1])}. Prévu fin ${mName(z)} : ${eur0(pe[1])}."><line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="rgba(255,255,255,.25)"/>${yrs}
-  <path d="${path(plan)}" fill="none" stroke="#c3cee6" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round"/>${real.length > 1 ? `<path d="${path(real)}L${X(e[0])} ${H - B}L${X(a)} ${H - B}Z" fill="#ffd23f" opacity=".16"/><path d="${path(real)}" fill="none" stroke="#ffd23f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+  <path d="${path(plan)}" fill="none" stroke="#c4c4ca" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round"/>${real.length > 1 ? `<path d="${path(real)}L${X(e[0])} ${H - B}L${X(a)} ${H - B}Z" fill="#ffd23f" opacity=".16"/><path d="${path(real)}" fill="none" stroke="#ffd23f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
   <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#ffd23f" stroke="var(--night)" stroke-width="2"/><text x="${W - 4}" y="${Math.max(12, Y(pe[1]) - 10)}" text-anchor="end" style="fill:#fff" id="endl">${eur0(pe[1])} fin ${Math.floor(z / 12)}</text><line id="cur" y1="${T}" y2="${H - B}" stroke="#fff" hidden/></svg><div class="tip" hidden></div>`;
   const tip = $(".tip", el), cur = $("#cur"), endl = $("#endl");
   const move = ev => { const x = ev.clientX - el.getBoundingClientRect().left, i = Math.max(a, Math.min(z, Math.round(a + (x - 6) / (W - 12) * (z - a)))), r = real.find(p => p[0] === i);
@@ -297,6 +327,8 @@ async function backup() {
   }
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); commit(); toast("Sauvegarde téléchargée.");
 }
+// Le nouveau plan peut ranger l'argent autrement : chaque validation gardée est relue avec lui, au même montant.
+const remap = done => Object.fromEntries(Object.entries(done).map(([m, l]) => [m, Object.fromEntries(Object.entries(l).map(([id, v]) => { const r = rowsAt(mi(m)).find(x => x.id === id); return [id, r ? { a: v.a, m: movesFor(r, v.a) } : v]; }))]));
 function pick() {
   const f = document.createElement("input"); f.type = "file"; // Pas de filtre de type : certains téléphones grisent les fichiers .json.
   f.hidden = true; document.body.append(f);
@@ -307,7 +339,7 @@ function pick() {
     // Un plan sans validations met à jour le plan et garde ce qui est déjà validé.
     if (old && fresh) { const pots = new Set(d.plan.pots.map(p => p.id)); d.done = old.done; d.adjust = old.adjust.filter(a => pots.has(a.pot)); d.btc = old.btc; d.saved = old.saved; }
     const oldDoc = DOC; let kept = true; if (doc) { DOC = doc; try { await db("readwrite", s => s.put(doc, "plan")); } catch (e) { kept = false; } }
-    S = d; memo.clear(); month = null; save(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    S = d; memo.clear(); if (old && fresh) S.done = remap(old.done); month = null; save(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if (location.hash !== "#mois") location.hash = "#mois"; render(); if (!kept) return toast("Plan importé, mais le document ne tient pas dans la mémoire de ce navigateur.");
     toast(old ? (fresh ? "Plan mis à jour, tes validations sont gardées." : "Sauvegarde restaurée.") : "C'est prêt.", old && (() => { S = old; if (doc) { DOC = oldDoc; db("readwrite", s => oldDoc ? s.put(oldDoc, "plan") : s.delete("plan")).catch(() => {}); } memo.clear(); save(); render(); }));
   };
