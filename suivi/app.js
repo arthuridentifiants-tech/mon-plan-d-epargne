@@ -27,7 +27,7 @@ function clean(d) {
   arr(p.envs).forEach(e => id(e.id)); arr(p.groups).forEach(g => id(g.id));
   for (const l of arr(p.lines)) { id(l.id); arr(l.steps).forEach(s => { M(s.from); M(s.to); n(s.amount); s.moves = moves(s.moves); }); }
   for (const l of [...arr(p.once), ...arr(p.bills)]) { id(l.id); l.at ? M(l.at) : n(l.month); n(l.amount); l.moves = moves(l.moves); }
-  for (const g of arr(p.goals)) { id(g.id); arr(g.pots).forEach(x => pots.has(x) || bad()); if (g.kind !== "bills") { n(g.target); M(g.date); } if (g.step) { n(g.step.amount); M(g.step.date); } }
+  for (const g of arr(p.goals)) { id(g.id); arr(g.pots).forEach(x => pots.has(x) || bad()); if (g.kind !== "bills") { n(g.target); M(g.date); } if (g.step) { n(g.step.amount); M(g.step.date); } if (g.retire) { n(g.retire.after); n(g.retire.rate); arr(g.retire.ages).forEach(a => { n(a.age); M(a.date); }); } }
   const done = {}; for (const [m, l] of Object.entries(d.done || {})) { M(m); for (const [k, v] of Object.entries(l)) { id(k); n(v.a); moves(v.m); } done[m] = l; }
   const adjust = arr(d.adjust || []); adjust.forEach(a => { pots.has(a.pot) || bad(); M(a.month); n(a.amount); });
   return { app: "suivi-epargne", plan: p, done, adjust, saved: t(d.saved) };
@@ -80,6 +80,19 @@ function nextBill(g) {
   const l = S.plan.bills.filter(b => Object.keys(b.moves).some(k => g.pots.includes(k)));
   for (let i = first(); i < last() + 14; i++) for (const b of l) if (falls(b, i) && !doneAt(i)[b.id]) return { b, i };
   return null;
+}
+// Capital estimé à une date : solde réel, versements prévus par le plan, puis « after » par mois ; rendement annuel hors inflation.
+function capital(g, end) {
+  const r = Math.pow(1 + g.retire.rate / 100, 1 / 12) - 1; let t = balance(g.pots);
+  for (let i = Math.max(nowI(), first()); i <= end; i++) { t *= 1 + r; t += i > last() ? g.retire.after : sum(rowsAt(i).filter(x => !doneAt(i)[x.id]).flatMap(x => g.pots.map(p => x.moves[p] || 0))); }
+  return t;
+}
+const about = n => "≈ " + eur(Math.round(n / 5000) * 5000);
+function retireView(g) {
+  if (!g.retire) return "";
+  const y = Math.floor(last() / 12);
+  return `<div class="ages">${g.retire.ages.map(a => `<div><span class="soft small">À ${a.age} ans, vers ${a.date.slice(0, 4)}</span><strong class="n">${about(capital(g, mi(a.date)))}</strong></div>`).join("")}</div>
+  <p class="small soft">Avec <button class="edit" data-after="${g.id}" aria-label="Changer le versement mensuel après ${y}"><span>${eur(g.retire.after)}</span></button> par mois après ${y}. En euros d'aujourd'hui, avec ${String(g.retire.rate).replace(".", ",")} % de gains par an au-dessus de l'inflation. C'est une estimation.</p>`;
 }
 function health() {
   if (nowI() < first() && !Object.keys(S.done).length) return ["wait", "Départ en " + mName(first())];
@@ -146,14 +159,14 @@ function goalView(g) {
     target = g.target;
     if (g.funded && hit(g, b)) return `<div class="goal between"><span class="ok">${CHECK}<strong>${esc(g.title)}</strong></span><button class="edit" data-goal="${g.id}" aria-label="Corriger le solde : ${esc(g.title)}"><span class="n">${eur(b)}</span></button></div>`;
     const late = gap(g), step = g.step && b < g.step.amount * .998 ? g.step : null;
-    line = hit(g, b) ? "" : step ? `D'abord ${eur(step.amount)}, fin ${mName(mi(step.date))}` : `Prévu fin ${mName(mi(g.date))}`;
+    line = hit(g, b) ? "" : step ? `D'abord ${eur(step.amount)}, fin ${mName(mi(step.date))}` : `${g.retire ? "Étape de" : "Prévu"} fin ${mName(mi(g.date))}`;
     [stc, st] = hit(g, b) ? ["", "Atteint"] : nowI() < first() && !Object.keys(S.done).length ? ["wait", "Dès " + mName(first())] : late > 5 ? ["bad", "Retard de " + eur0(late)] : ["", "Dans les temps"];
     if (g.step) mark = `<b style="left:${g.step.amount / g.target * 100}%"></b>`;
   }
   const p = Math.max(0, Math.min(100, b / target * 100));
-  return `<div class="goal"><div class="between"><h3>${esc(g.title)}</h3><button class="edit" data-goal="${g.id}" aria-label="Corriger le solde : ${esc(g.title)}"><span class="n">${eur(b)}</span> <small class="soft">/ ${eur(target)}</small></button></div>
+  return `<div class="goal"><div class="between"><h3>${esc(g.retire ? g.retire.title : g.title)}</h3><button class="edit" data-goal="${g.id}" aria-label="Corriger le solde : ${esc(g.title)}"><span class="n">${eur(b)}</span> <small class="soft">/ ${eur(target)}</small></button></div>
   <div class="bar" role="img" aria-label="${Math.floor(p)} %"><i style="width:${p}%"></i>${mark}</div>
-  <div class="between small"><span class="soft">${[line, g.note ? txt(g.note) : ""].filter(Boolean).join("<br>")}</span><span class="st ${stc}">${st}</span></div></div>`;
+  <div class="between small"><span class="soft">${[line, g.note ? txt(g.note) : ""].filter(Boolean).join("<br>")}</span><span class="st ${stc}">${st}</span></div>${retireView(g)}</div>`;
 }
 function vProg() {
   const P = S.plan, tot = balance(allPots()), [hc, ht] = health(), end = last(), due = dueI();
@@ -170,6 +183,7 @@ function vProg() {
   <p class="soft small" style="text-align:center">${S.saved ? "Dernière sauvegarde le " + new Date(S.saved).toLocaleDateString("fr-FR") : "Jamais sauvegardé"}</p>`;
   $$("[data-m]").forEach(b => b.onclick = () => { month = Number(b.dataset.m); location.hash = "#mois"; });
   $$("[data-goal]").forEach(b => b.onclick = () => { const g = P.goals.find(x => x.id === b.dataset.goal), v = balance(g.pots, Infinity, g.gross); ask(g.title, "Solde réel aujourd'hui", v, "Corriger", x => { const c = r2(x - v); if (!c) return; S.adjust.push({ pot: g.pots[0], month: ms(nowI()), amount: c }); commit(`[data-goal="${g.id}"]`); toast("Solde corrigé.", () => { S.adjust.pop(); commit(); }); }); });
+  $$("[data-after]").forEach(b => b.onclick = () => { const g = P.goals.find(x => x.id === b.dataset.after); ask(g.retire.title, `Versement par mois après ${Math.floor(last() / 12)}`, g.retire.after, "Enregistrer", v => { g.retire.after = v; commit(`[data-after="${g.id}"]`); }); });
   $("#bk").onclick = backup; $("#im").onclick = pick;
   drawChart();
 }
