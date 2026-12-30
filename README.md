@@ -9,7 +9,7 @@ Application web pour suivre un plan d'épargne mois après mois : virements à v
 
 ## Suivi simplifié (`suivi/`)
 
-Version épurée en deux onglets : valider les virements du mois, puis voir la progression. Elle est indépendante de l'appli principale et lit son propre fichier de plan (`mon-plan-suivi.json`), à garder hors du dépôt. Elle n'appelle aucun service extérieur.
+Version épurée en deux onglets : valider les virements du mois, puis voir la progression. Elle est indépendante de l'appli principale et lit son propre fichier de plan (`mon-plan-suivi.json`), à garder hors du dépôt. Seul appel extérieur : le cours public du Bitcoin (Binance, sinon CoinGecko), pour la règle des 200 jours. Aucune donnée personnelle n'est envoyée.
 
 ## Services appelés
 

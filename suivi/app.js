@@ -16,7 +16,7 @@ const icon = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d
 const COLORS = ["blue", "green", "violet", "orange", "ink"], color = c => `--c:var(--${COLORS.includes(c) ? c : "ink"})`;
 
 /* ---------- Données ---------- */
-let S = null; // { plan, done: { "2027-01": { ligne: { a: montant, m: { poche: +/- } } } }, adjust: [{ pot, month, amount }], saved }
+let S = null; // { btc: { "2027-01": { bull, price, avg, day, final } }, plan, done: { "2027-01": { ligne: { a: montant, m: { poche: +/- } } } }, adjust: [{ pot, month, amount }], saved }
 function clean(d) {
   const bad = () => { throw new Error("format"); }, t = x => typeof x === "string" ? x : "", n = x => typeof x === "number" && isFinite(x) ? x : bad(), M = x => isM(x) ? x : bad(), id = x => /^[\w-]+$/.test(x) ? x : bad(), arr = x => Array.isArray(x) ? x : bad();
   if (!d || d.app !== "suivi-epargne" || !d.plan) bad();
@@ -25,12 +25,14 @@ function clean(d) {
   if (mi(M(p.start)) > mi(M(p.end))) bad();
   p.banks = p.banks || {}; for (const b of Object.values(p.banks)) { b.name = t(b.name); if (!/^data:image\/(png|webp|jpeg);base64,[\w+/=]+$/.test(b.logo || "")) b.logo = ""; }
   arr(p.envs).forEach(e => id(e.id)); arr(p.groups).forEach(g => id(g.id));
-  for (const l of arr(p.lines)) { id(l.id); arr(l.steps).forEach(s => { M(s.from); M(s.to); n(s.amount); s.moves = moves(s.moves); }); }
+  for (const l of arr(p.lines)) { id(l.id); arr(l.steps).forEach(s => { M(s.from); M(s.to); n(s.amount); if (s.bear != null) n(s.bear); s.moves = moves(s.moves); }); }
   for (const l of [...arr(p.once), ...arr(p.bills)]) { id(l.id); l.at ? M(l.at) : n(l.month); n(l.amount); l.moves = moves(l.moves); }
   for (const g of arr(p.goals)) { id(g.id); arr(g.pots).forEach(x => pots.has(x) || bad()); if (g.kind !== "bills") { n(g.target); M(g.date); } if (g.step) { n(g.step.amount); M(g.step.date); } if (g.retire) { n(g.retire.after); n(g.retire.rate); arr(g.retire.ages).forEach(a => { n(a.age); M(a.date); }); } }
   const done = {}; for (const [m, l] of Object.entries(d.done || {})) { M(m); for (const [k, v] of Object.entries(l)) { id(k); n(v.a); moves(v.m); } done[m] = l; }
   const adjust = arr(d.adjust || []); adjust.forEach(a => { pots.has(a.pot) || bad(); M(a.month); n(a.amount); });
-  return { app: "suivi-epargne", plan: p, done, adjust, saved: t(d.saved) };
+  if (p.btc) { n(p.btc.low); n(p.btc.high); }
+  const btc = {}; for (const [m, x] of Object.entries(d.btc || {})) btc[M(m)] = { bull: !!x.bull, price: +x.price || 0, avg: +x.avg || 0, day: t(x.day), final: !!x.final };
+  return { app: "suivi-epargne", plan: p, done, adjust, btc, saved: t(d.saved) };
 }
 function load() { try { const raw = localStorage.getItem(KEY); S = raw ? clean(JSON.parse(raw)) : null; } catch (e) { S = null; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Enregistrement impossible sur ce navigateur."); } }
@@ -41,13 +43,17 @@ const first = () => mi(S.plan.start), last = () => mi(S.plan.end), clampM = i =>
 // Un mois compte comme « dû » à partir du 6 du mois suivant : le salaire peut arriver en toute fin de mois.
 const dueI = () => Math.min(last(), nowI() - (new Date().getDate() >= 6 ? 1 : 2));
 const stepAt = (l, i) => l.steps.find(s => mi(s.from) <= i && i <= mi(s.to)) || { amount: 0, moves: {} };
+// Marché du Bitcoin pour un mois : sa vérification, sinon la dernière connue avant lui, sinon baissier (situation de départ du plan).
+const btcAt = i => { const k = Object.keys(S.btc).filter(m => mi(m) <= i).sort().pop(); return k ? S.btc[k] : null; };
+const isBear = i => !(btcAt(i) || { bull: false }).bull;
+const amountAt = (l, i) => { const s = stepAt(l, i); return s.bear != null && isBear(i) ? s.bear : s.amount; };
 const falls = (b, i) => b.at ? mi(b.at) === i : i >= first() && b.month === i % 12 + 1;
 const memo = new Map();
 function rowsAt(i) {
   if (memo.has(i)) return memo.get(i);
   const P = S.plan, out = [
     ...P.once.filter(o => falls(o, i)).map(o => ({ ...o, group: "once" })),
-    ...P.lines.map(l => { const s = stepAt(l, i), was = i > first() ? stepAt(l, i - 1).amount : s.amount; return { ...l, desc: s.desc || l.desc, amount: s.amount, moves: s.moves, base: s.base || 0, was: was !== s.amount ? was : null }; }).filter(l => l.amount > 0),
+    ...P.lines.map(l => { const s = stepAt(l, i), a = amountAt(l, i), was = i > first() ? amountAt(l, i - 1) : a; return { ...l, desc: (s.bear != null && isBear(i) && s.bearDesc) || s.desc || l.desc, amount: a, moves: s.moves || {}, base: s.base || 0, was: was !== a ? was : null }; }).filter(l => l.amount > 0),
     ...P.bills.filter(b => falls(b, i)).map(b => ({ ...b, group: "bills" }))];
   memo.set(i, out); return out;
 }
@@ -119,6 +125,48 @@ function ask(title, hint, value, ok, fn) {
 function commit(focus) { save(); const y = scrollY; render(); scrollTo(0, y); const el = focus && $(focus); if (el) el.focus({ preventScroll: true }); }
 const logo = b => { b = S.plan.banks[b]; return `<span class="logo" aria-hidden="true">${b && b.logo ? `<img src="${b.logo}" alt="">` : esc(b ? b.name[0] : "")}</span>`; };
 
+/* ---------- Bitcoin ---------- */
+// Règle : le prix du 1er du mois comparé à la moyenne des 200 jours précédents. Avant le 1er, le résultat est provisoire.
+const DAY = 864e5, day1 = i => Date.UTC(Math.floor(i / 12), i % 12, 1) / DAY, tried = new Map();
+let btcBusy = false, btcFail = false;
+async function btcSeries() {
+  const j = async u => { const c = new AbortController(), t = setTimeout(() => c.abort(), 9000); try { const x = await fetch(u, { signal: c.signal, referrerPolicy: "no-referrer" }); if (!x.ok) throw 0; return await x.json(); } finally { clearTimeout(t); } };
+  const ok = l => { l = l.filter(x => x[1] > 0); if (l.length < 200) throw 0; return l; };
+  const klines = async h => { const k = await j(`https://${h}/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=400`); return { at: new Map(ok(k.map(x => [Math.round(x[0] / DAY), +x[1]]))), live: +k.at(-1)[4] }; };
+  try { return await klines("data-api.binance.vision"); } catch (e) {}
+  try { return await klines("api.binance.com"); } catch (e) {}
+  const p = (await j("https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=364&interval=daily")).prices, at = new Map();
+  p.forEach(([t, x]) => { const d = Math.floor(t / DAY); if (!at.has(d) && t % DAY < 36e5) at.set(d, x); }); return { at: new Map(ok([...at])), live: p.at(-1)[1] };
+}
+// Prix au jour d (ou prix du moment) et moyenne des 200 derniers jours.
+function btcRead(s, d) {
+  const l = Math.max(...s.at.keys()), final = d <= l, e = final ? d : l, v = []; for (let k = e - 199; k <= e; k++) if (s.at.has(k)) v.push(s.at.get(k));
+  if (v.length < 195 || (final && !s.at.has(d))) return null;
+  const price = final ? s.at.get(d) : s.live, avg = v.reduce((a, b) => a + b, 0) / v.length; if (!(price > 0)) return null;
+  return { bull: price > avg, price: Math.round(price), avg: Math.round(avg), day: new Date(e * DAY).toISOString().slice(0, 10), final };
+}
+async function btcCheck(i, force) {
+  const r = S.btc[ms(i)]; if (!S.plan.btc || btcBusy || (r && r.final) || i > clampM(nowI())) return;
+  if (!force && Date.now() - (tried.get(i) || 0) < 6 * 36e5) return;
+  tried.set(i, Date.now()); btcBusy = true; btcFail = false; const own = S; let x = null;
+  try { x = btcRead(await btcSeries(), day1(i)); } catch (e) {}
+  btcBusy = false; if (S !== own) return render(); btcFail = !x;
+  if (x) { S.btc[ms(i)] = x; memo.clear(); }
+  if (dlg.open) { save(); dlg.addEventListener("close", () => commit(), { once: true }); } else commit();
+}
+function btcView(i) {
+  const b = S.plan.btc, r = btcAt(i), own = S.btc[ms(i)], bear = isBear(i), cur = i <= clampM(nowI()), usd = n => n.toLocaleString("fr-FR").replace(/\u202f/g, "\u00a0") + "\u00a0$";
+  const date = r && r.day ? new Date(r.day + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }).replace(/^1 /, "1er ") : "";
+  const gapPct = r && r.avg ? Math.round((r.price / r.avg - 1) * 100) : 0, max = r ? Math.max(r.price, r.avg) : 1;
+  const manual = `<div class="acts2"><button class="btn" data-bull="0" aria-pressed="${bear}">Baissier</button><button class="btn" data-bull="1" aria-pressed="${!bear}">Haussier</button></div>`;
+  return `<div class="card btc ${bear ? "bear" : "bull"}"><div class="between"><h3>Bitcoin</h3><span class="pill">${icon(bear ? "M4 7l6 6 4-4 6 8M20 11v6h-6" : "M4 17l6-6 4 4 6-8M20 13V7h-6")}${bear ? "Baissier" : "Haussier"}</span></div>
+  <p class="big n">${eur(bear ? b.high : b.low)} par semaine</p>
+  ${r && r.price ? `<div class="cmp"><span>Prix</span><i style="--w:${r.price / max * 100}%"></i><b>${usd(r.price)}</b><span>Moyenne 200 j</span><i class="avg" style="--w:${r.avg / max * 100}%"></i><b>${usd(r.avg)}</b></div>
+  <p class="small soft">Le ${date}, ${Math.abs(gapPct)} % ${r.price > r.avg ? "au-dessus" : "en dessous"} de sa moyenne.${own && own.final ? "" : cur ? ` Provisoire, à confirmer le 1er ${mName(i)}.` : " À revoir le moment venu."}</p>`
+    : `<p class="small soft">${btcBusy ? "Vérification du cours…" : btcFail ? "Cours indisponible. Réessaie, ou choisis toi-même :" : r ? "Choisi à la main." : "Selon ton plan, en attendant de vérifier le cours."}</p>`}
+  ${btcFail && cur && !btcBusy ? manual + `<button class="link" id="btc-go">Réessayer</button>` : ""}</div>`;
+}
+
 /* ---------- Valider ---------- */
 function tick(i, r, a = r.amount) { (S.done[ms(i)] = S.done[ms(i)] || {})[r.id] = { a, m: movesFor(r, a) }; popId = r.id; }
 function untick(i, id) { const m = ms(i); delete S.done[m][id]; if (!Object.keys(S.done[m]).length) delete S.done[m]; }
@@ -138,7 +186,7 @@ function vMois() {
   <div class="card hero sum"><div class="ring" role="img" aria-label="${d} lignes validées sur ${n}"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="34" stroke="rgba(255,255,255,.18)"/><circle cx="38" cy="38" r="34" stroke="${from || f ? "var(--sun)" : "none"}" stroke-dasharray="${C}" stroke-dashoffset="${off(from)}"/></svg><span aria-hidden="true">${d}/${n}</span></div>
   <div>${d === n ? `<h2>Mois terminé, bravo&nbsp;!</h2><p class="soft">${eur(total)} virés</p>` : `<p class="soft">Reste à virer</p><p class="n">${eur(left)}</p>${left !== total ? `<p class="soft small">sur ${eur(total)}</p>` : ""}`}</div></div>
   ${stops.length ? `<div class="stop"><strong>À arrêter ce mois-ci&nbsp;:</strong> ${stops.map(l => `${esc(l.title)} (${eur(stepAt(l, i - 1).amount)} par mois)`).join(", ")}.</div>` : ""}
-  ${groups.map(g => { const l = rows.filter(r => r.group === g.id); return l.length ? `<h2 class="group">${esc(g.title)}</h2><ul class="list">${l.map(row).join("")}</ul>` : ""; }).join("")}
+  ${groups.map(g => { const l = rows.filter(r => r.group === g.id); return l.length ? `<h2 class="group">${esc(g.title)}</h2>${S.plan.btc && S.plan.btc.group === g.id ? btcView(i) : ""}<ul class="list">${l.map(row).join("")}</ul>` : ""; }).join("")}
   <div class="foot">${d < n ? `<button class="btn sun wide" id="all">Tout valider</button>` : i < last() ? `<button class="btn sun wide" id="see">Voir ma progression</button>` : ""}<p class="soft small">Un montant différent ? Touche-le pour le corriger.</p></div>`;
   const ring = $(".ring circle:last-child"); if (from !== f) { ring.getBoundingClientRect(); ring.style.strokeDashoffset = off(f); } ringFrom = null; popId = null;
   const go = k => { month = k; render(); scrollTo(0, 0); }, get = id => rows.find(r => r.id === id);
@@ -146,6 +194,9 @@ function vMois() {
   $$("[data-row]").forEach(b => b.onclick = () => { const id = b.dataset.row; ringFrom = f; D[id] ? untick(i, id) : tick(i, get(id)); commit(`[data-row="${id}"]`); });
   $$("[data-amt]").forEach(b => b.onclick = () => { const r = get(b.dataset.amt), x = D[r.id]; ask(r.title, `Montant réel (prévu : ${eur(r.amount)})`, x ? x.a : r.amount, "Valider", v => { ringFrom = f; tick(i, r, v); commit(`[data-amt="${r.id}"]`); }); });
   if ($("#all")) $("#all").onclick = () => { const before = JSON.stringify(D); ringFrom = f; rows.filter(r => !D[r.id]).forEach(r => tick(i, r)); popId = null; commit(); scrollTo({ top: 0 }); toast(cap(mName(i)) + " est validé.", () => { const b = JSON.parse(before); if (Object.keys(b).length) S.done[ms(i)] = b; else delete S.done[ms(i)]; commit(); }); };
+  $$("[data-bull]").forEach(b => b.onclick = () => { S.btc[ms(i)] = { bull: b.dataset.bull === "1", price: 0, avg: 0, day: "", final: false }; memo.clear(); commit(`[data-bull="${b.dataset.bull}"]`); });
+  if ($("#btc-go")) $("#btc-go").onclick = () => { btcCheck(i, true); commit(); };
+  btcCheck(i);
   if ($("#see")) $("#see").onclick = () => location.hash = "#progression";
 }
 
@@ -226,7 +277,7 @@ function pick() {
     try { d = clean(JSON.parse(await file.text())); } catch (e) { return toast(`« ${file.name} » n'est pas un plan valide. Choisis le fichier « mon-plan-suivi ».`); }
     const old = S, fresh = !Object.keys(d.done).length && !d.adjust.length;
     // Un plan sans validations met à jour le plan et garde ce qui est déjà validé.
-    if (old && fresh) { const pots = new Set(d.plan.pots.map(p => p.id)); d.done = old.done; d.adjust = old.adjust.filter(a => pots.has(a.pot)); d.saved = old.saved; }
+    if (old && fresh) { const pots = new Set(d.plan.pots.map(p => p.id)); d.done = old.done; d.adjust = old.adjust.filter(a => pots.has(a.pot)); d.btc = old.btc; d.saved = old.saved; }
     S = d; memo.clear(); month = null; save(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if (location.hash !== "#mois") location.hash = "#mois"; render(); toast(old ? (fresh ? "Plan mis à jour, tes validations sont gardées." : "Sauvegarde restaurée.") : "C'est prêt.", old && (() => { S = old; memo.clear(); save(); render(); }));
   };
