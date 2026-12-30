@@ -203,10 +203,11 @@ async function backup() {
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); commit(); toast("Sauvegarde téléchargée.");
 }
 function pick() {
-  const f = document.createElement("input"); f.type = "file"; f.accept = ".json,application/json,text/plain"; f.hidden = true; document.body.append(f);
+  const f = document.createElement("input"); f.type = "file"; // Pas de filtre de type : certains téléphones grisent les fichiers .json.
+  f.hidden = true; document.body.append(f);
   f.onchange = async () => {
     const file = f.files[0]; f.remove(); if (!file) return; let d;
-    try { d = clean(JSON.parse(await file.text())); } catch (e) { return toast("Ce fichier n'est pas un plan valide. Rien n'a changé."); }
+    try { d = clean(JSON.parse(await file.text())); } catch (e) { return toast(`« ${file.name} » n'est pas un plan valide. Choisis le fichier « mon-plan-suivi ».`); }
     const old = S, fresh = !Object.keys(d.done).length && !d.adjust.length;
     // Un plan sans validations met à jour le plan et garde ce qui est déjà validé.
     if (old && fresh) { const pots = new Set(d.plan.pots.map(p => p.id)); d.done = old.done; d.adjust = old.adjust.filter(a => pots.has(a.pot)); d.saved = old.saved; }
