@@ -302,4 +302,13 @@ addEventListener("storage", e => { if (e.key === KEY) { load(); memo.clear(); re
 let rz, seenDay = new Date().toDateString(); addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawChart, 120); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && new Date().toDateString() !== seenDay) { seenDay = new Date().toDateString(); month = null; if (!dlg.open) render(); } });
 load(); render();
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+// Mise à jour automatique : iOS garde l'appli ouverte des jours en mémoire, on cherche donc une nouvelle version à chaque retour.
+// Changer CACHE dans sw.js à chaque publication suffit à la déclencher.
+if ("serviceWorker" in navigator) {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let reg = null, fresh = false;
+  const reload = () => { if (fresh && !dlg.open) { fresh = false; location.reload(); } };
+  sw.addEventListener("controllerchange", () => { fresh = had; reload(); });
+  dlg.addEventListener("close", () => setTimeout(reload));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && reg) reg.update().catch(() => {}); });
+  sw.register("sw.js", { updateViaCache: "none" }).then(r => { reg = r; }).catch(() => {});
+}
