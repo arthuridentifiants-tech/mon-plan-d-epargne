@@ -153,7 +153,7 @@ function ask(title, hint, value, ok, fn) {
   dlg.showModal(); $("#q").select();
 }
 function commit(focus) { save(); const y = scrollY; render(); scrollTo(0, y); const el = focus && $(focus); if (el) el.focus({ preventScroll: true }); }
-const logo = b => { b = S.plan.banks[b]; return `<span class="logo" aria-hidden="true">${b && b.logo ? `<img src="${b.logo}" alt="">` : esc(b ? b.name[0] : "")}</span>`; };
+const logo = k => { const b = S.plan.banks[k]; return `<span class="logo" aria-hidden="true">${b && b.logo ? `<img src="${b.logo}" alt=""${k === "ishares" ? ` class="fit"` : ""}>` : esc(b ? b.name[0] : "")}</span>`; };
 
 /* ---------- Bitcoin ---------- */
 // Règle : le prix du 1er du mois comparé à la moyenne des 200 jours précédents. Avant le 1er, le résultat est provisoire.
@@ -190,7 +190,7 @@ function btcView(i) {
   const date = r && r.day ? new Date(r.day + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }).replace(/^1 /, "1er ") : "";
   const gapPct = r && r.avg ? Math.round((r.price / r.avg - 1) * 100) : 0, max = r ? Math.max(r.price, r.avg) : 1;
   const manual = `<div class="acts2"><button class="btn" data-bull="0" aria-pressed="${bear}">Baissier</button><button class="btn" data-bull="1" aria-pressed="${!bear}">Haussier</button></div>`;
-  return `<div class="card btc ${bear ? "bear" : "bull"}"><div class="between"><h3>Bitcoin</h3><span class="pill">${icon(bear ? "M4 7l6 6 4-4 6 8M20 11v6h-6" : "M4 17l6-6 4 4 6-8M20 13V7h-6")}${bear ? "Baissier" : "Haussier"}</span></div>
+  return `<div class="card btc ${bear ? "bear" : "bull"}"><div class="between"><h2>Bitcoin</h2><span class="pill">${icon(bear ? "M4 7l6 6 4-4 6 8M20 11v6h-6" : "M4 17l6-6 4 4 6-8M20 13V7h-6")}${bear ? "Baissier" : "Haussier"}</span></div>
   <p class="big n">${eur(bear ? b.high : b.low)} par semaine</p>
   ${r && r.price ? `<div class="cmp"><span>Prix</span><i style="--w:${r.price / max * 100}%"></i><b>${usd(r.price)}</b><span>Moyenne 200 j</span><i class="avg" style="--w:${r.avg / max * 100}%"></i><b>${usd(r.avg)}</b></div>
   <p class="small soft">Le ${date}, ${Math.abs(gapPct)} % ${r.price > r.avg ? "au-dessus" : "en dessous"} de sa moyenne.${own && own.final ? "" : cur ? ` Provisoire, à confirmer le 1er ${mName(i)}.` : " À revoir le moment venu."}</p>`
@@ -220,7 +220,7 @@ function vMois() {
   const groups = [{ id: "once", title: "Une seule fois, tout de suite" }, ...S.plan.groups, { id: "bills", title: "À payer ce mois-ci" }];
   view.innerHTML = `<div class="month"><button class="arrow" id="prev" aria-label="Mois précédent" ${i <= first() ? "disabled" : ""}>${icon("M15 5l-7 7 7 7")}</button><h1>${cap(mName(i))}</h1><button class="arrow" id="next" aria-label="Mois suivant" ${i >= last() ? "disabled" : ""}>${icon("M9 5l7 7-7 7")}</button></div>
   ${i !== cur ? `<p style="text-align:center"><button class="link" id="back">Revenir à ${mName(cur)}</button></p>` : old.length ? `<button class="note" id="old"><span>${old.length > 1 ? old.length + " mois ne sont pas terminés" : cap(mName(old[0])) + " n'est pas terminé"}</span>${icon("M9 5l7 7-7 7")}</button>` : ""}
-  <div class="card hero sum"><div class="ring" role="img" aria-label="${d} lignes validées sur ${n}"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="34" stroke="rgba(255,255,255,.18)"/><circle cx="38" cy="38" r="34" stroke="${from || f ? "var(--sun)" : "none"}" stroke-dasharray="${C}" stroke-dashoffset="${off(from)}"/></svg><span aria-hidden="true">${d}/${n}</span></div>
+  <div class="card hero sum"><div class="ring" role="img" aria-label="${d} lignes validées sur ${n}"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="34" stroke="var(--track)"/><circle cx="38" cy="38" r="34" stroke="${from || f ? "var(--ink)" : "none"}" stroke-dasharray="${C}" stroke-dashoffset="${off(from)}"/></svg><span aria-hidden="true">${d}/${n}</span></div>
   <div>${d === n ? `<h2>Mois terminé, bravo&nbsp;!</h2><p class="soft">${eur(total)} virés</p>` : `<p class="soft">Reste à virer</p><p class="n">${eur(left)}</p>${left !== total ? `<p class="soft small">sur ${eur(total)}</p>` : ""}`}</div></div>
   ${stops.length ? `<div class="stop"><strong>À arrêter ce mois-ci&nbsp;:</strong> ${stops.map(l => `${esc(l.title)} (${eur(stepAt(l, i - 1).amount)} par mois)`).join(", ")}.</div>` : ""}
   ${groups.map(g => { const l = rows.filter(r => r.group === g.id); return l.length ? `<h2 class="group">${esc(g.title)}</h2><ul class="list">${l.map(row).join("")}</ul>` : ""; }).join("")}
@@ -246,14 +246,14 @@ function goalView(g) {
   if (g.funded && full) return flat(esc(g.title), b, true);
   const step = g.step && b < g.step.amount ? g.step : null;
   const line = full ? "" : step ? `D'abord ${eur(step.amount)}, fin ${mName(mi(step.date))}` : `${g.auto || g.retire ? "Étape de" : "Prévu"} fin ${mName(mi(g.date))}`;
-  const [stc, st] = late > 5 ? ["bad", "Retard de " + eur0(late)] : full ? ["", g.auto || g.retire ? "Étape atteinte" : "Atteint"] : waiting() ? ["wait", "Dès " + mName(first())] : ["", "Dans les temps"];
+  const [stc, st] = late > 5 ? ["bad", "Retard de " + eur0(late)] : full ? ["yes", g.auto || g.retire ? "Étape atteinte" : "Atteint"] : waiting() ? ["wait", "Dès " + mName(first())] : ["", "Dans les temps"];
   return goalRow(g.retire ? g.retire.title : g.title, b, full && (g.auto || g.retire) ? 0 : T, [line, g.note ? txt(g.note) : ""].filter(Boolean).join("<br>"), st, stc, retireView(g), g.step ? `<b style="left:${g.step.amount / g.target * 100}%"></b>` : "");
 }
 function envGoals(env) {
   const gs = S.plan.goals.filter(g => g.env === env), bills = gs.filter(g => g.kind === "bills").map(g => [g, billRows(g)]);
   const rows = bills.flatMap(([g, l]) => { let late = gap(g); return l.map(x => {
     const full = x.got >= x.b.amount, here = full ? 0 : late, miss = r2(x.short - late); if (!full) late = 0;
-    const [stc, st] = full ? ["", x.i <= nowI() ? "À payer" : "Prêt"] : here > 5 ? ["bad", "Retard de " + eur0(here)] : waiting() ? ["wait", "Dès " + mName(first())] : x.i > last() ? ["wait", "Après le plan"] : miss > 5 && x.short > 5 ? ["bad", "Il manque " + eur0(x.short)] : ["", "Dans les temps"];
+    const [stc, st] = full ? ["yes", x.i <= nowI() ? "À payer" : "Prêt"] : here > 5 ? ["bad", "Retard de " + eur0(here)] : waiting() ? ["wait", "Dès " + mName(first())] : x.i > last() ? ["wait", "Après le plan"] : miss > 5 && x.short > 5 ? ["bad", "Il manque " + eur0(x.short)] : ["", "Dans les temps"];
     return { i: x.i, h: goalRow(x.b.short || x.b.title, x.got, x.b.amount, cap(mName(x.i)) + (x.b.approx ? ", estimé" : ""), st, stc) }; }); }).sort((a, b) => a.i - b.i).map(x => x.h);
   const rest = r2(sum(bills.map(x => x[1].rest)) + (chain(env).length ? share(env, p => balance(p)).rest : 0));
   return rows.join("") + gs.filter(g => g.kind !== "bills").map(goalView).join("") + (rest > 0 ? flat(bills.length ? "En plus, pour les factures suivantes" : "En plus de tes objectifs", rest) : "");
@@ -271,7 +271,7 @@ function vProg() {
   const y = Math.floor(clampM(nowI()) / 12), months = Array.from({ length: 12 }, (_, k) => y * 12 + k).filter(i => i >= first() && i <= end), full = months.filter(isFull).length; // seulement l'année en cours
   view.innerHTML = `<div class="card hero top" style="margin-top:0"><p class="soft">Mon épargne</p><h1 class="n">${eur0(tot)}</h1><span class="pill ${hc}">${hc === "wait" ? "" : hc === "bad" ? icon("M12 6v7M12 17.5v.1") : CHECK}${ht}</span>
   <div class="chart" id="chart"></div><div class="key small soft"><span>Validé</span><span>Prévu</span></div></div>
-  <div class="card"><div class="between"><h2>Mes mois ${y}</h2><span class="soft"><strong style="color:var(--ink)">${full}</strong> terminé${full > 1 ? "s" : ""} sur ${months.length}</span></div>
+  <div class="card"><div class="between"><h2>Mes mois ${y}</h2><span class="soft"><strong style="color:var(--ink)">${full}</strong> sur ${months.length}</span></div>
   <div class="months" style="margin-top:14px">${months.map(cell).join("")}</div></div>
   ${P.envs.map(e => `<section class="card env" style="${color(e.color)}"><header><div class="between"><h2>${esc(e.name)}</h2><button class="edit" data-env="${e.id}" aria-label="Corriger le solde : ${esc(e.name)}"><span class="n">${eur0(balance(P.pots.filter(p => p.env === e.id).map(p => p.id)))}</span></button></div><p>${esc(e.role)}</p></header><div class="goals">${envGoals(e.id)}</div></section>`).join("")}
   <div class="foot"><p class="soft small">Les intérêts et les gains ne sont pas comptés. Pour corriger un solde, touche le total de l'enveloppe.</p></div>
@@ -290,10 +290,10 @@ function drawChart() {
   const seen = [...Object.keys(S.done), ...S.adjust.map(x => x.month)].map(mi), lim = Math.max(a, Math.min(z, Math.max(dueI(), ...seen))), real = []; for (let i = a; i <= lim; i++) real.push([i, balance(pots, i)]);
   const max = Math.max(...plan.map(p => p[1]), ...real.map(p => p[1]), 1) * 1.05, X = i => 6 + (i - a) / (z - a) * (W - 12), Y = v => H - B - Math.max(0, v) / max * (H - B - T);
   const path = l => l.map(([i, v], k) => (k ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join(""), e = real.at(-1), pe = plan.at(-1);
-  let yrs = ""; for (let i = a + 1; i <= z; i++) if (i % 12 === 0) yrs += `<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H - B}" stroke="rgba(255,255,255,.12)"/><text x="${X(i)}" y="${H - 6}">${i / 12}</text>`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Épargne validée : ${eur0(e[1])}. Prévu fin ${mName(z)} : ${eur0(pe[1])}."><line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="rgba(255,255,255,.25)"/>${yrs}
-  <path d="${path(plan)}" fill="none" stroke="#c4c4ca" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round"/>${real.length > 1 ? `<path d="${path(real)}L${X(e[0])} ${H - B}L${X(a)} ${H - B}Z" fill="#ffd23f" opacity=".16"/><path d="${path(real)}" fill="none" stroke="#ffd23f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
-  <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="6" fill="#ffd23f" stroke="var(--night)" stroke-width="2"/><text x="${W - 4}" y="${Math.max(12, Y(pe[1]) - 10)}" text-anchor="end" style="fill:#fff" id="endl">${eur0(pe[1])} fin ${Math.floor(z / 12)}</text><line id="cur" y1="${T}" y2="${H - B}" stroke="#fff" hidden/></svg><div class="tip" hidden></div>`;
+  let yrs = ""; for (let i = a + 1; i <= z; i++) if (i % 12 === 0) yrs += `<text x="${X(i)}" y="${H - 6}">${i / 12}</text>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Épargne validée : ${eur0(e[1])}. Prévu fin ${mName(z)} : ${eur0(pe[1])}."><line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--rule)"/>${yrs}
+  <path d="${path(plan)}" fill="none" stroke="var(--soft)" stroke-width="2" stroke-dasharray="1 6" stroke-linecap="round"/>${real.length > 1 ? `<path d="${path(real)}L${X(e[0])} ${H - B}L${X(a)} ${H - B}Z" fill="var(--good)" opacity=".1"/><path d="${path(real)}" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+  <circle cx="${X(e[0])}" cy="${Y(e[1])}" r="5" fill="var(--good)" stroke="var(--bg)" stroke-width="2"/><text x="${W - 4}" y="${Math.max(12, Y(pe[1]) - 10)}" text-anchor="end" id="endl">${eur0(pe[1])} fin ${Math.floor(z / 12)}</text><line id="cur" y1="${T}" y2="${H - B}" stroke="var(--soft)" hidden/></svg><div class="tip" hidden></div>`;
   const tip = $(".tip", el), cur = $("#cur"), endl = $("#endl");
   const move = ev => { const x = ev.clientX - el.getBoundingClientRect().left, i = Math.max(a, Math.min(z, Math.round(a + (x - 6) / (W - 12) * (z - a)))), r = real.find(p => p[0] === i);
     tip.innerHTML = `<strong>${i === a ? "Au départ" : cap(mName(i))}</strong><br>${r ? `Validé : ${eur0(r[1])}<br>` : ""}Prévu : ${eur0(plan[i - a][1])}`; tip.hidden = false; tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, X(i) - tip.offsetWidth / 2)) + "px"; tip.style.top = -(tip.offsetHeight - 24) + "px";
@@ -327,7 +327,7 @@ function vMarket() {
   const row = x => `<li><span class="logo co" style="--k:${x.k}" aria-hidden="true"></span><div><div class="t">${esc(x.name)}</div><div class="d">Il y a 30 j : ${eur(x.ref)}${x.out ? "<br>Hors de ta méthode d'achat" : ""}${x.day !== day ? `<br>Cours du ${date(x.day)}` : ""}</div></div><div class="px"><span class="n">${eur(x.price)}</span><span class="gap ${x.gap < 0 ? "down" : "up"}">${pct(x.gap)}</span></div></li>`;
   const block = (t, a) => a.length ? `<h2 class="group">${t}</h2><ul class="list mk">${a.map(row).join("")}</ul>` : "", wait = mkBusy || !mkFail;
   view.innerHTML = `<h1>Marché</h1>${S.plan.btc ? btcView(i) : ""}
-  <div class="card"><div class="between"><h3>Mes actions sur 30 jours</h3></div>${l.length ? `<div class="mkn"><div class="down"><span class="n">${low.length}</span> en baisse</div><div class="up"><span class="n">${high.length}</span> en hausse</div></div><p class="soft small">Cours du ${date(day)}${old ? ", pas à jour" : ""}.</p>` : `<p style="margin-top:6px">${wait ? "Chargement des cours…" : "Cours indisponibles pour le moment."}</p>${wait ? "" : `<button class="btn sun" id="mk-go" style="margin-top:12px">Réessayer</button>`}`}</div>
+  <div class="card"><div class="between"><h2>Mes actions sur 30 jours</h2></div>${l.length ? `<div class="mkn"><div class="down"><span class="n">${low.length}</span> en baisse</div><div class="up"><span class="n">${high.length}</span> en hausse</div></div><i class="split" style="--w:${low.length / l.length * 100}%" aria-hidden="true"></i><p class="soft small">Cours du ${date(day)}${old ? ", pas à jour" : ""}.</p>` : `<p style="margin-top:6px">${wait ? "Chargement des cours…" : "Cours indisponibles pour le moment."}</p>${wait ? "" : `<button class="btn sun" id="mk-go" style="margin-top:12px">Réessayer</button>`}`}</div>
   ${block("Baisse sur 30 j", low)}${block("Hausse sur 30 j", high)}
   ${l.length ? `<div class="foot"><p class="soft small">Une baisse ne suffit pas pour acheter. Suis ta méthode : au moins 25 à 30 % de baisse, puis les 3 étapes.</p></div>` : ""}`;
   if ($("#mk-go")) $("#mk-go").onclick = () => { mkAt = 0; mkLoad(); render(); };
