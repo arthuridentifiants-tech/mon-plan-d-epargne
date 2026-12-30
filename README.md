@@ -11,6 +11,8 @@ Application web pour suivre un plan d'épargne mois après mois : virements à v
 
 Version épurée en deux onglets : valider les virements du mois, puis voir la progression. Elle est indépendante de l'appli principale et lit son propre fichier de plan (`mon-plan-suivi.json`), à garder hors du dépôt. Seul appel extérieur : le cours public du Bitcoin (Binance, sinon CoinGecko), pour la règle des 200 jours. Aucune donnée personnelle n'est envoyée.
 
+L'onglet « Marché » compare le cours de 21 actions à la moyenne de leurs 30 dernières séances. Un robot GitHub (`.github/workflows/marche.yml`) relève les cours publics sur Yahoo Finance les jours de bourse et les publie sur la branche `marche`. `suivi/marche.json` sert de secours.
+
 L'onglet « Plan » affiche le document du plan, page par page. Ses images sont dans le fichier importé et restent dans le navigateur (IndexedDB).
 
 ## Services appelés

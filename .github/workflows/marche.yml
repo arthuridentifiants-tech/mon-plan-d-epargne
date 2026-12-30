@@ -1,0 +1,35 @@
+name: Cours du marché
+# Relève des cours publics pour l'onglet Marché. Le résultat va sur la branche « marche », jamais sur main.
+on:
+  schedule:
+    - cron: "17 8,11,14,17 * * 1-5"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/marche.yml", ".github/scripts/marche.mjs"]
+permissions:
+  contents: write
+concurrency:
+  group: marche
+jobs:
+  cours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Relever les cours
+        run: |
+          cp suivi/marche.json "$RUNNER_TEMP/marche.json"
+          if git fetch -q --depth=1 origin marche; then git show FETCH_HEAD:marche.json > "$RUNNER_TEMP/marche.json"; fi
+          node .github/scripts/marche.mjs "$RUNNER_TEMP/marche.json"
+      - name: Publier sur la branche marche
+        run: |
+          mkdir "$RUNNER_TEMP/pub"
+          cd "$RUNNER_TEMP/pub"
+          git init -q -b marche
+          cp ../marche.json .
+          git add marche.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Cours du marché"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" marche
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

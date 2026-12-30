@@ -198,6 +198,12 @@ function btcView(i) {
   ${btcFail && cur && !btcBusy ? manual + `<button class="link" id="btc-go">Réessayer</button>` : ""}</div>`;
 }
 
+function btcBind(i) {
+  $$("[data-bull]").forEach(b => b.onclick = () => { S.btc[ms(i)] = { bull: b.dataset.bull === "1", price: 0, avg: 0, day: "", final: false }; memo.clear(); commit(`[data-bull="${b.dataset.bull}"]`); });
+  if ($("#btc-go")) $("#btc-go").onclick = () => { btcCheck(i, true); commit(); };
+  btcCheck(i);
+}
+
 /* ---------- Valider ---------- */
 function tick(i, r, a = r.amount) { (S.done[ms(i)] = S.done[ms(i)] || {})[r.id] = { a, m: movesFor(r, a) }; popId = r.id; }
 function untick(i, id) { const m = ms(i); delete S.done[m][id]; if (!Object.keys(S.done[m]).length) delete S.done[m]; }
@@ -225,9 +231,7 @@ function vMois() {
   $$("[data-row]").forEach(b => b.onclick = () => { const id = b.dataset.row; ringFrom = f; D[id] ? untick(i, id) : tick(i, get(id)); commit(`[data-row="${id}"]`); });
   $$("[data-amt]").forEach(b => b.onclick = () => { const r = get(b.dataset.amt), x = D[r.id]; ask(r.title, `Montant réel (prévu : ${eur(r.amount)})`, x ? x.a : r.amount, "Valider", v => { ringFrom = f; tick(i, r, v); commit(`[data-amt="${r.id}"]`); }); });
   if ($("#all")) $("#all").onclick = () => { const before = JSON.stringify(D); ringFrom = f; rows.filter(r => !D[r.id]).forEach(r => tick(i, r)); popId = null; commit(); scrollTo({ top: 0 }); toast(cap(mName(i)) + " est validé.", () => { const b = JSON.parse(before); if (Object.keys(b).length) S.done[ms(i)] = b; else delete S.done[ms(i)]; commit(); }); };
-  $$("[data-bull]").forEach(b => b.onclick = () => { S.btc[ms(i)] = { bull: b.dataset.bull === "1", price: 0, avg: 0, day: "", final: false }; memo.clear(); commit(`[data-bull="${b.dataset.bull}"]`); });
-  if ($("#btc-go")) $("#btc-go").onclick = () => { btcCheck(i, true); commit(); };
-  btcCheck(i);
+  btcBind(i);
   if ($("#see")) $("#see").onclick = () => location.hash = "#progression";
 }
 
@@ -299,6 +303,38 @@ function drawChart() {
   el.onpointermove = el.onpointerdown = move; el.onpointerleave = el.onpointercancel = hide;
 }
 
+/* ---------- Marché ---------- */
+// Cours relevés par un robot GitHub (.github/workflows/marche.yml) et publiés sur la branche « marche ». L'ordre suit marche-logos.webp.
+const STOCKS = [["RMS.PA", "Hermès"], ["ASML.AS", "ASML"], ["OR.PA", "L'Oréal"], ["AI.PA", "Air Liquide"], ["SU.PA", "Schneider Electric"], ["MC.PA", "LVMH"], ["LR.PA", "Legrand"], ["EL.PA", "EssilorLuxottica"], ["DG.PA", "Vinci"], ["SAN.PA", "Sanofi"], ["ENR.DE", "Siemens Energy"], ["VIE.PA", "Veolia"], ["SAF.PA", "Safran"], ["AIR.PA", "Airbus"], ["CS.PA", "AXA", 1], ["SIE.DE", "Siemens"], ["TTE.PA", "TotalEnergies"], ["BNP.PA", "BNP Paribas", 1], ["SGO.PA", "Saint-Gobain"], ["FGR.PA", "Eiffage"], ["ENGI.PA", "Engie"]];
+const MKEY = "suivi-marche", MURL = ["https://raw.githubusercontent.com/arthuridentifiants-tech/mon-plan-d-epargne/marche/marche.json", "marche.json"];
+let MK = null, mkBusy = false, mkFail = false, mkAt = 0;
+function cleanMk(d) {
+  const o = {}; for (const [t] of STOCKS) { const x = d && d.stocks && d.stocks[t]; if (x && x.price > 0 && x.avg > 0 && /^\d{4}-\d\d-\d\d$/.test(x.day)) o[t] = { price: +x.price, avg: +x.avg, day: x.day }; }
+  return Object.keys(o).length && !isNaN(Date.parse(d.updated)) ? { updated: d.updated, stocks: o } : null;
+}
+async function mkLoad() {
+  if (mkBusy || Date.now() - mkAt < 10 * 6e4) return;
+  mkBusy = true; mkAt = Date.now(); let got = null;
+  for (const u of MURL) { const c = new AbortController(), t = setTimeout(() => c.abort(), 9000); try { const r = await fetch(u, { signal: c.signal, cache: "no-cache", referrerPolicy: "no-referrer" }); if (r.ok) got = cleanMk(await r.json()); } catch (e) {} clearTimeout(t); if (got) break; }
+  mkBusy = false; mkFail = !got;
+  if (got && (!MK || got.updated > MK.updated)) { MK = got; try { localStorage.setItem(MKEY, JSON.stringify(MK)); } catch (e) {} }
+  if (S && location.hash === "#marche" && !dlg.open) commit();
+}
+function vMarket() {
+  if (!MK) try { MK = cleanMk(JSON.parse(localStorage.getItem(MKEY))); } catch (e) {}
+  const i = clampM(nowI()), l = MK ? STOCKS.map(([t, name, out], k) => ({ name, out, k, ...MK.stocks[t] })).filter(x => x.price).map(x => ({ ...x, gap: (x.price / x.avg - 1) * 100 })).sort((a, b) => a.gap - b.gap) : [];
+  const low = l.filter(x => x.price < x.avg), high = l.filter(x => x.price >= x.avg), date = d => new Date(d + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }).replace(/^1 /, "1er ");
+  const day = l.map(x => x.day).sort().pop(), old = day && Date.now() - Date.parse(day) > 6 * 864e5, pct = g => { const v = Math.abs(g).toFixed(1).replace(".", ","); return (v === "0,0" ? "" : g < 0 ? "−\u00a0" : "+\u00a0") + v + "\u00a0%"; };
+  const row = x => `<li><span class="logo co" style="--k:${x.k}" aria-hidden="true"></span><div><div class="t">${esc(x.name)}</div><div class="d">Moyenne ${eur(x.avg)}${x.out ? "<br>Hors de ta méthode d'achat" : ""}${x.day !== day ? `<br>Cours du ${date(x.day)}` : ""}</div></div><div class="px"><span class="n">${eur(x.price)}</span><span class="gap ${x.price < x.avg ? "low" : ""}">${pct(x.gap)}</span></div></li>`;
+  const block = (t, a) => a.length ? `<h2 class="group">${t} <span class="soft">${a.length}</span></h2><ul class="list mk">${a.map(row).join("")}</ul>` : "", wait = mkBusy || !mkFail;
+  view.innerHTML = `<h1>Marché</h1>${S.plan.btc ? btcView(i) : ""}
+  <div class="card hero"><p class="soft">Mes actions</p>${l.length ? `<p class="mkn"><span class="n">${low.length}</span> sur ${l.length} sous leur moyenne</p><p class="soft small">Moyenne des 30 dernières séances. Cours du ${date(day)}${old ? ", pas à jour" : ""}.</p>` : `<p style="margin-top:6px">${wait ? "Chargement des cours…" : "Cours indisponibles pour le moment."}</p>${wait ? "" : `<button class="btn sun" id="mk-go" style="margin-top:12px">Réessayer</button>`}`}</div>
+  ${block("Sous leur moyenne", low)}${block("Au-dessus", high)}
+  ${l.length ? `<div class="foot"><p class="soft small">Sous la moyenne ne veut pas dire bon marché. Avant d'acheter, suis ta méthode : une baisse d'au moins 25 à 30 %, puis les 3 étapes.</p></div>` : ""}`;
+  if ($("#mk-go")) $("#mk-go").onclick = () => { mkAt = 0; mkLoad(); render(); };
+  btcBind(i); mkLoad();
+}
+
 /* ---------- Plan ---------- */
 function vPlan() {
   if (!DOC) { view.innerHTML = `<h1>Mon plan</h1><div class="card"><h3>Ton document n'est pas encore ici</h3><p class="soft" style="margin:6px 0 14px">Importe ton dernier fichier de plan. Il reste sur cet appareil.</p><button class="btn sun wide" id="im">Choisir mon fichier</button></div>`; $("#im").onclick = pick; return; }
@@ -356,8 +392,8 @@ function vHello() {
 /* ---------- Démarrage ---------- */
 function render() {
   const nav = $("nav"); nav.hidden = !S; if (!S) return vHello();
-  const page = ["#progression", "#plan"].includes(location.hash) ? location.hash : "#mois"; $$("a", nav).forEach(a => a.hash === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  page === "#plan" ? vPlan() : page === "#progression" ? vProg() : vMois();
+  const page = ["#progression", "#marche", "#plan"].includes(location.hash) ? location.hash : "#mois"; $$("a", nav).forEach(a => a.hash === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  page === "#plan" ? vPlan() : page === "#marche" ? vMarket() : page === "#progression" ? vProg() : vMois();
 }
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); if ($("#zoom").open) $("#zoom").close(); render(); scrollTo(0, 0); });
 addEventListener("storage", e => { if (e.key === KEY) { load(); memo.clear(); render(); } });
@@ -365,6 +401,7 @@ let rz, seenDay = new Date().toDateString(); addEventListener("resize", () => { 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && new Date().toDateString() !== seenDay) { seenDay = new Date().toDateString(); month = null; if (!dlg.open && location.hash !== "#plan") render(); } });
 load(); render();
 db("readonly", s => s.get("plan")).then(d => { if (d && !DOC) { DOC = cleanDoc(d); if (S && location.hash === "#plan") render(); } }).catch(() => {});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S && location.hash === "#marche") mkLoad(); });
 // Mise à jour automatique : iOS garde l'appli ouverte des jours en mémoire, on cherche donc une nouvelle version à chaque retour.
 // Changer CACHE dans sw.js à chaque publication suffit à la déclencher.
 if ("serviceWorker" in navigator) {
