@@ -223,7 +223,7 @@ function vMois() {
   <div class="card hero sum"><div class="ring" role="img" aria-label="${d} lignes validées sur ${n}"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="34" stroke="rgba(255,255,255,.18)"/><circle cx="38" cy="38" r="34" stroke="${from || f ? "var(--sun)" : "none"}" stroke-dasharray="${C}" stroke-dashoffset="${off(from)}"/></svg><span aria-hidden="true">${d}/${n}</span></div>
   <div>${d === n ? `<h2>Mois terminé, bravo&nbsp;!</h2><p class="soft">${eur(total)} virés</p>` : `<p class="soft">Reste à virer</p><p class="n">${eur(left)}</p>${left !== total ? `<p class="soft small">sur ${eur(total)}</p>` : ""}`}</div></div>
   ${stops.length ? `<div class="stop"><strong>À arrêter ce mois-ci&nbsp;:</strong> ${stops.map(l => `${esc(l.title)} (${eur(stepAt(l, i - 1).amount)} par mois)`).join(", ")}.</div>` : ""}
-  ${groups.map(g => { const l = rows.filter(r => r.group === g.id); return l.length ? `<h2 class="group">${esc(g.title)}</h2>${S.plan.btc && S.plan.btc.group === g.id ? btcView(i) : ""}<ul class="list">${l.map(row).join("")}</ul>` : ""; }).join("")}
+  ${groups.map(g => { const l = rows.filter(r => r.group === g.id); return l.length ? `<h2 class="group">${esc(g.title)}</h2><ul class="list">${l.map(row).join("")}</ul>` : ""; }).join("")}
   <div class="foot">${d < n ? `<button class="btn sun wide" id="all">Tout valider</button>` : i < last() ? `<button class="btn sun wide" id="see">Voir ma progression</button>` : ""}<p class="soft small">Un montant différent ? Touche-le pour le corriger.</p></div>`;
   const ring = $(".ring circle:last-child"); if (from !== f) { ring.getBoundingClientRect(); ring.style.strokeDashoffset = off(f); } ringFrom = null; popId = null;
   const go = k => { month = k; render(); scrollTo(0, 0); }, get = id => rows.find(r => r.id === id);
@@ -231,7 +231,7 @@ function vMois() {
   $$("[data-row]").forEach(b => b.onclick = () => { const id = b.dataset.row; ringFrom = f; D[id] ? untick(i, id) : tick(i, get(id)); commit(`[data-row="${id}"]`); });
   $$("[data-amt]").forEach(b => b.onclick = () => { const r = get(b.dataset.amt), x = D[r.id]; ask(r.title, `Montant réel (prévu : ${eur(r.amount)})`, x ? x.a : r.amount, "Valider", v => { ringFrom = f; tick(i, r, v); commit(`[data-amt="${r.id}"]`); }); });
   if ($("#all")) $("#all").onclick = () => { const before = JSON.stringify(D); ringFrom = f; rows.filter(r => !D[r.id]).forEach(r => tick(i, r)); popId = null; commit(); scrollTo({ top: 0 }); toast(cap(mName(i)) + " est validé.", () => { const b = JSON.parse(before); if (Object.keys(b).length) S.done[ms(i)] = b; else delete S.done[ms(i)]; commit(); }); };
-  btcBind(i);
+  btcCheck(i); // le montant du Bitcoin en dépend, l'encadré est dans l'onglet Marché
   if ($("#see")) $("#see").onclick = () => location.hash = "#progression";
 }
 
@@ -267,13 +267,12 @@ function fixEnv(env, x) {
 }
 function vProg() {
   const P = S.plan, tot = balance(allPots()), [hc, ht] = health(), end = last(), lim = dueI();
-  let full = 0; for (let i = first(); i <= end; i++) if (isFull(i)) full++;
   const cell = i => { const [d, n] = tally(i), late = i <= lim && d < n; return `<button data-m="${i}" class="${d === n ? "full" : d ? "part" : ""} ${late ? "late" : i === nowI() ? "now" : ""}" style="--p:${d / n * 100}%" aria-label="${cap(mName(i))} : ${d} sur ${n}">${d === n ? CHECK : MOIS[i % 12][0].toUpperCase()}</button>`; };
-  const years = []; for (let y = Math.floor(first() / 12); y <= Math.floor(end / 12); y++) years.push(y);
+  const y = Math.floor(clampM(nowI()) / 12), months = Array.from({ length: 12 }, (_, k) => y * 12 + k).filter(i => i >= first() && i <= end), full = months.filter(isFull).length; // seulement l'année en cours
   view.innerHTML = `<div class="card hero top" style="margin-top:0"><p class="soft">Mon épargne</p><h1 class="n">${eur0(tot)}</h1><span class="pill ${hc}">${hc === "wait" ? "" : hc === "bad" ? icon("M12 6v7M12 17.5v.1") : CHECK}${ht}</span>
   <div class="chart" id="chart"></div><div class="key small soft"><span>Validé</span><span>Prévu</span></div></div>
-  <div class="card"><div class="between"><h2>Mes mois</h2><span class="soft"><strong style="color:var(--ink)">${full}</strong> terminé${full > 1 ? "s" : ""} sur ${end - first() + 1}</span></div>
-  ${years.map(y => `<div class="year"><strong class="small">${y}</strong><div class="months">${Array.from({ length: 12 }, (_, k) => y * 12 + k).map(i => i < first() || i > end ? "<span></span>" : cell(i)).join("")}</div></div>`).join("")}</div>
+  <div class="card"><div class="between"><h2>Mes mois ${y}</h2><span class="soft"><strong style="color:var(--ink)">${full}</strong> terminé${full > 1 ? "s" : ""} sur ${months.length}</span></div>
+  <div class="months" style="margin-top:14px">${months.map(cell).join("")}</div></div>
   ${P.envs.map(e => `<section class="card env" style="${color(e.color)}"><header><div class="between"><h2>${esc(e.name)}</h2><button class="edit" data-env="${e.id}" aria-label="Corriger le solde : ${esc(e.name)}"><span class="n">${eur0(balance(P.pots.filter(p => p.env === e.id).map(p => p.id)))}</span></button></div><p>${esc(e.role)}</p></header><div class="goals">${envGoals(e.id)}</div></section>`).join("")}
   <div class="foot"><p class="soft small">Les intérêts et les gains ne sont pas comptés. Pour corriger un solde, touche le total de l'enveloppe.</p></div>
   <div class="data"><button class="link" id="bk">Sauvegarder</button><button class="link" id="im">Importer un fichier</button></div>
@@ -309,7 +308,7 @@ const STOCKS = [["RMS.PA", "Hermès"], ["ASML.AS", "ASML"], ["OR.PA", "L'Oréal"
 const MKEY = "suivi-marche", MURL = ["https://raw.githubusercontent.com/arthuridentifiants-tech/mon-plan-d-epargne/marche/marche.json", "marche.json"];
 let MK = null, mkBusy = false, mkFail = false, mkAt = 0;
 function cleanMk(d) {
-  const o = {}; for (const [t] of STOCKS) { const x = d && d.stocks && d.stocks[t]; if (x && x.price > 0 && x.avg > 0 && /^\d{4}-\d\d-\d\d$/.test(x.day)) o[t] = { price: +x.price, avg: +x.avg, day: x.day }; }
+  const o = {}; for (const [t] of STOCKS) { const x = d && d.stocks && d.stocks[t]; if (x && x.price > 0 && x.ref > 0 && /^\d{4}-\d\d-\d\d$/.test(x.day)) o[t] = { price: +x.price, ref: +x.ref, day: x.day }; }
   return Object.keys(o).length && !isNaN(Date.parse(d.updated)) ? { updated: d.updated, stocks: o } : null;
 }
 async function mkLoad() {
@@ -322,15 +321,15 @@ async function mkLoad() {
 }
 function vMarket() {
   if (!MK) try { MK = cleanMk(JSON.parse(localStorage.getItem(MKEY))); } catch (e) {}
-  const i = clampM(nowI()), l = MK ? STOCKS.map(([t, name, out], k) => ({ name, out, k, ...MK.stocks[t] })).filter(x => x.price).map(x => ({ ...x, gap: (x.price / x.avg - 1) * 100 })).sort((a, b) => a.gap - b.gap) : [];
-  const low = l.filter(x => x.price < x.avg), high = l.filter(x => x.price >= x.avg), date = d => new Date(d + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }).replace(/^1 /, "1er ");
-  const day = l.map(x => x.day).sort().pop(), old = day && Date.now() - Date.parse(day) > 6 * 864e5, pct = g => { const v = Math.abs(g).toFixed(1).replace(".", ","); return (v === "0,0" ? "" : g < 0 ? "−\u00a0" : "+\u00a0") + v + "\u00a0%"; };
-  const row = x => `<li><span class="logo co" style="--k:${x.k}" aria-hidden="true"></span><div><div class="t">${esc(x.name)}</div><div class="d">Moyenne ${eur(x.avg)}${x.out ? "<br>Hors de ta méthode d'achat" : ""}${x.day !== day ? `<br>Cours du ${date(x.day)}` : ""}</div></div><div class="px"><span class="n">${eur(x.price)}</span><span class="gap ${x.price < x.avg ? "low" : ""}">${pct(x.gap)}</span></div></li>`;
-  const block = (t, a) => a.length ? `<h2 class="group">${t} <span class="soft">${a.length}</span></h2><ul class="list mk">${a.map(row).join("")}</ul>` : "", wait = mkBusy || !mkFail;
+  const i = clampM(nowI()), l = MK ? STOCKS.map(([t, name, out], k) => ({ name, out, k, ...MK.stocks[t] })).filter(x => x.price).map(x => ({ ...x, gap: Math.round((x.price / x.ref - 1) * 1000) / 10 })).sort((a, b) => a.gap - b.gap) : [];
+  const low = l.filter(x => x.gap < 0), high = l.filter(x => x.gap >= 0).reverse(), date = d => new Date(d + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }).replace(/^1 /, "1er ");
+  const day = l.map(x => x.day).sort().pop(), old = day && Date.now() - Date.parse(day) > 6 * 864e5, pct = g => (g < 0 ? "−\u00a0" : g > 0 ? "+\u00a0" : "") + Math.abs(g).toFixed(1).replace(".", ",") + "\u00a0%";
+  const row = x => `<li><span class="logo co" style="--k:${x.k}" aria-hidden="true"></span><div><div class="t">${esc(x.name)}</div><div class="d">Il y a 30 j : ${eur(x.ref)}${x.out ? "<br>Hors de ta méthode d'achat" : ""}${x.day !== day ? `<br>Cours du ${date(x.day)}` : ""}</div></div><div class="px"><span class="n">${eur(x.price)}</span><span class="gap ${x.gap < 0 ? "down" : "up"}">${pct(x.gap)}</span></div></li>`;
+  const block = (t, a) => a.length ? `<h2 class="group">${t}</h2><ul class="list mk">${a.map(row).join("")}</ul>` : "", wait = mkBusy || !mkFail;
   view.innerHTML = `<h1>Marché</h1>${S.plan.btc ? btcView(i) : ""}
-  <div class="card hero"><p class="soft">Mes actions</p>${l.length ? `<p class="mkn"><span class="n">${low.length}</span> sur ${l.length} sous leur moyenne</p><p class="soft small">Moyenne des 30 dernières séances. Cours du ${date(day)}${old ? ", pas à jour" : ""}.</p>` : `<p style="margin-top:6px">${wait ? "Chargement des cours…" : "Cours indisponibles pour le moment."}</p>${wait ? "" : `<button class="btn sun" id="mk-go" style="margin-top:12px">Réessayer</button>`}`}</div>
-  ${block("Sous leur moyenne", low)}${block("Au-dessus", high)}
-  ${l.length ? `<div class="foot"><p class="soft small">Sous la moyenne ne veut pas dire bon marché. Avant d'acheter, suis ta méthode : une baisse d'au moins 25 à 30 %, puis les 3 étapes.</p></div>` : ""}`;
+  <div class="card"><div class="between"><h3>Mes actions sur 30 jours</h3></div>${l.length ? `<div class="mkn"><div class="down"><span class="n">${low.length}</span> en baisse</div><div class="up"><span class="n">${high.length}</span> en hausse</div></div><p class="soft small">Cours du ${date(day)}${old ? ", pas à jour" : ""}.</p>` : `<p style="margin-top:6px">${wait ? "Chargement des cours…" : "Cours indisponibles pour le moment."}</p>${wait ? "" : `<button class="btn sun" id="mk-go" style="margin-top:12px">Réessayer</button>`}`}</div>
+  ${block("Baisse sur 30 j", low)}${block("Hausse sur 30 j", high)}
+  ${l.length ? `<div class="foot"><p class="soft small">Une baisse ne suffit pas pour acheter. Suis ta méthode : au moins 25 à 30 % de baisse, puis les 3 étapes.</p></div>` : ""}`;
   if ($("#mk-go")) $("#mk-go").onclick = () => { mkAt = 0; mkLoad(); render(); };
   btcBind(i); mkLoad();
 }

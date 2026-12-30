@@ -1,4 +1,4 @@
-// Relève les cours de clôture publics et calcule la moyenne des 30 dernières séances.
+// Relève les cours publics : dernier prix, prix d'il y a 30 jours et moyenne des 30 dernières séances.
 // Usage : node .github/scripts/marche.mjs <fichier de sortie>
 import { readFile, writeFile } from "node:fs/promises";
 const TICKERS = "RMS.PA ASML.AS OR.PA AI.PA SU.PA MC.PA LR.PA EL.PA DG.PA SAN.PA ENR.DE VIE.PA SAF.PA AIR.PA CS.PA SIE.DE TTE.PA BNP.PA SGO.PA FGR.PA ENGI.PA".split(" ");
@@ -10,8 +10,10 @@ async function read(t) {
     const x = (await r.json()).chart.result[0], c = x.indicators.quote[0].close, day = s => new Intl.DateTimeFormat("en-CA", { timeZone: x.meta.exchangeTimezoneName }).format(s * 1000);
     if (x.meta.currency !== "EUR") throw new Error("devise " + x.meta.currency);
     const v = new Map(); x.timestamp.forEach((s, i) => c[i] > 0 && v.set(day(s), c[i]));
-    const l = [...v].slice(-N); if (l.length < N) throw new Error("historique trop court");
-    return { price: r2(l.at(-1)[1]), avg: r2(l.reduce((a, b) => a + b[1], 0) / N), day: l.at(-1)[0] };
+    const all = [...v], l = all.slice(-N); if (l.length < N) throw new Error("historique trop court");
+    // Prix de référence : dernière séance au plus tard 30 jours avant le dernier cours.
+    const lim = new Date(Date.parse(l.at(-1)[0]) - 30 * 864e5).toISOString().slice(0, 10), ref = all.filter(a => a[0] <= lim).at(-1); if (!ref) throw new Error("historique trop court");
+    return { ref: r2(ref[1]), refDay: ref[0], price: r2(l.at(-1)[1]), avg: r2(l.reduce((a, b) => a + b[1], 0) / N), day: l.at(-1)[0] };
   } catch (e) { if (k === 3) { console.error(t, e.message); return null; } await wait(2000 * (k + 1)); }
 }
 const old = await readFile(out, "utf8").then(JSON.parse).catch(() => ({ stocks: {} })), stocks = {}; let ok = 0;

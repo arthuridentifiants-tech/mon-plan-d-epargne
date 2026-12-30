@@ -92,6 +92,6 @@ dialog .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px
 nav{width:min(420px,calc(100vw - 24px));border-radius:24px;gap:2px}nav a{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:0 2px;border-radius:19px;font-size:.8rem}
 /* Marché */
 .logo.co{background:#fff url(marche-logos.webp) 0 calc(var(--k)*100%/20)/100% auto}.mk li{grid-template-columns:44px minmax(0,1fr) auto}
-.px{text-align:right}.px .n{display:block;font-size:1.12rem}.gap{display:inline-block;margin-top:5px;font-weight:700;font-size:.875rem;color:var(--soft)}.gap.low{background:var(--sun);color:#1b1b1d;border-radius:99px;padding:1px 9px}
-.mkn{margin:4px 0 6px;font-weight:600;font-size:1.1rem}.mkn .n{font-size:2.6rem;margin-right:4px}
+.px{text-align:right}.px .n{display:block;font-size:1.12rem}.gap{display:inline-block;margin-top:5px;font-weight:700;font-size:.875rem;border-radius:99px;padding:1px 9px}.gap.down{background:var(--bad-bg);color:var(--bad)}.gap.up{background:var(--good-bg);color:var(--good)}
+.mkn{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 10px}.mkn div{border-radius:16px;padding:10px 14px;font-weight:700}.mkn .down{background:var(--bad-bg);color:var(--bad)}.mkn .up{background:var(--good-bg);color:var(--good)}.mkn .n{font-size:1.9rem;margin-right:4px}
 @media (max-width:380px){.mk li{grid-template-columns:38px minmax(0,1fr) auto}}
