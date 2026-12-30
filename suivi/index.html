@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mon suivi d'épargne</title>
+<meta name="description" content="Valider ses virements chaque mois et voir ses objectifs d'épargne avancer.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f1f4fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1626" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mon suivi">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+<nav aria-label="Pages" hidden>
+<a href="#mois"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Valider</a>
+<a href="#progression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5.5-6 4 3.5L20 7"/></svg>Progression</a>
+</nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

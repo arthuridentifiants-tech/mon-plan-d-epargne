@@ -7,6 +7,10 @@ Application web pour suivre un plan d'épargne mois après mois : virements à v
 - Aucune dépendance : `index.html`, `style.css`, `core.js` (calculs) et `app.js` (interface).
 - `v1.html` est l'ancienne version. Elle garde ses propres données.
 
+## Suivi simplifié (`suivi/`)
+
+Version épurée en deux onglets : valider les virements du mois, puis voir la progression. Elle est indépendante de l'appli principale et lit son propre fichier de plan (`mon-plan-suivi.json`), à garder hors du dépôt. Elle n'appelle aucun service extérieur.
+
 ## Services appelés
 
 - Logos des entreprises : Parqet (désactivable dans Réglages).
