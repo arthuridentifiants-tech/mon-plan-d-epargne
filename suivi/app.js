@@ -37,6 +37,15 @@ function clean(d) {
 function load() { try { const raw = localStorage.getItem(KEY); S = raw ? clean(JSON.parse(raw)) : null; } catch (e) { S = null; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Enregistrement impossible sur ce navigateur."); } }
 
+// Document du plan, en images de pages : trop lourd pour localStorage, il va dans IndexedDB. Il ne quitte pas l'appareil.
+let DOC = null;
+const db = (mode, fn) => new Promise((ok, no) => { const o = indexedDB.open("suivi-epargne", 1); o.onupgradeneeded = () => o.result.createObjectStore("doc"); o.onerror = () => no(o.error);
+  o.onsuccess = () => { const t = o.result.transaction("doc", mode), r = fn(t.objectStore("doc")); t.oncomplete = () => { o.result.close(); ok(r.result); }; t.onerror = t.onabort = () => { o.result.close(); no(t.error); }; }; });
+function cleanDoc(d) {
+  if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.pages.every(p => typeof p === "string" && /^data:image\/(webp|png|jpeg);base64,[\w+/=]+$/.test(p))) return null;
+  return { pages: d.pages, chapters: (Array.isArray(d.chapters) ? d.chapters : []).filter(c => typeof c.title === "string" && Number.isInteger(c.page) && c.page >= 1 && c.page <= d.pages.length).map(c => ({ title: c.title, page: c.page })) };
+}
+
 /* ---------- Calculs ---------- */
 const nowI = () => { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); };
 const first = () => mi(S.plan.start), last = () => mi(S.plan.end), clampM = i => Math.max(first(), Math.min(last(), i));
@@ -152,6 +161,7 @@ async function btcCheck(i, force) {
   try { x = btcRead(await btcSeries(), day1(i)); } catch (e) {}
   btcBusy = false; if (S !== own) return render(); btcFail = !x;
   if (x) { S.btc[ms(i)] = x; memo.clear(); }
+  if (location.hash === "#plan") return save();
   if (dlg.open) { save(); dlg.addEventListener("close", () => commit(), { once: true }); } else commit();
 }
 function btcView(i) {
@@ -259,10 +269,28 @@ function drawChart() {
   el.onpointermove = el.onpointerdown = move; el.onpointerleave = el.onpointercancel = hide;
 }
 
+/* ---------- Plan ---------- */
+function vPlan() {
+  if (!DOC) { view.innerHTML = `<h1>Mon plan</h1><div class="card"><h3>Ton document n'est pas encore ici</h3><p class="soft" style="margin:6px 0 14px">Importe ton dernier fichier de plan. Il reste sur cet appareil.</p><button class="btn sun wide" id="im">Choisir mon fichier</button></div>`; $("#im").onclick = pick; return; }
+  const n = DOC.pages.length;
+  view.innerHTML = `<h1>Mon plan</h1><p class="soft small" style="margin-top:4px">Touche une page pour l'agrandir.</p>
+  <div class="chips">${DOC.chapters.map(c => `<button data-p="${c.page}">${esc(c.title)}</button>`).join("")}</div>
+  <div class="pages">${DOC.pages.map((p, k) => `<button id="p${k + 1}" data-z="${k}" aria-label="Agrandir la page ${k + 1} sur ${n}"><img src="${p}" alt="Page ${k + 1} sur ${n}" width="1300" height="1839" loading="lazy" decoding="async"></button>`).join("")}</div>`;
+  $$("[data-p]").forEach(b => b.onclick = () => $("#p" + b.dataset.p).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }));
+  $$("[data-z]").forEach(b => b.onclick = e => {
+    const r = b.getBoundingClientRect(), z = $("#zoom"), fx = e.detail ? (e.clientX - r.left) / r.width : 0, fy = e.detail ? (e.clientY - r.top) / r.height : 0;
+    z.innerHTML = `<div class="pan" tabindex="0"><img src="${DOC.pages[b.dataset.z]}" alt="Page ${+b.dataset.z + 1} sur ${n}" width="1300" height="1839"></div><button class="close" aria-label="Fermer">${icon("M6 6l12 12M18 6L6 18")}</button>`;
+    $(".close", z).onclick = () => z.close(); z.showModal(); document.documentElement.classList.add("fixed");
+    // On centre l'agrandissement sur l'endroit touché.
+    const p = $(".pan", z), i = $("img", p); p.scrollLeft = fx * i.offsetWidth - p.clientWidth / 2; p.scrollTop = fy * i.offsetHeight - p.clientHeight / 2;
+  });
+}
+$("#zoom").addEventListener("close", () => { document.documentElement.classList.remove("fixed"); $("#zoom").innerHTML = ""; });
+
 /* ---------- Fichier : importer et sauvegarder ---------- */
 async function backup() {
   const d = new Date(), name = `mon-plan-suivi-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`, before = S.saved; S.saved = d.toISOString();
-  const file = new File([JSON.stringify(S)], name, { type: "application/json" });
+  const file = new File([JSON.stringify(DOC ? { ...S, doc: DOC } : S)], name, { type: "application/json" });
   // Sur téléphone, la feuille de partage permet d'enregistrer dans Fichiers ; ailleurs, simple téléchargement.
   if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return commit(); } catch (e) { if (e.name === "AbortError") { S.saved = before; return; } }
@@ -273,13 +301,15 @@ function pick() {
   const f = document.createElement("input"); f.type = "file"; // Pas de filtre de type : certains téléphones grisent les fichiers .json.
   f.hidden = true; document.body.append(f);
   f.onchange = async () => {
-    const file = f.files[0]; f.remove(); if (!file) return; let d;
-    try { d = clean(JSON.parse(await file.text())); } catch (e) { return toast(`« ${file.name} » n'est pas un plan valide. Choisis le fichier « mon-plan-suivi ».`); }
+    const file = f.files[0]; f.remove(); if (!file) return; let d, doc;
+    try { const raw = JSON.parse(await file.text()); d = clean(raw); doc = cleanDoc(raw.doc); } catch (e) { return toast(`« ${file.name} » n'est pas un plan valide. Choisis le fichier « mon-plan-suivi ».`); }
     const old = S, fresh = !Object.keys(d.done).length && !d.adjust.length;
     // Un plan sans validations met à jour le plan et garde ce qui est déjà validé.
     if (old && fresh) { const pots = new Set(d.plan.pots.map(p => p.id)); d.done = old.done; d.adjust = old.adjust.filter(a => pots.has(a.pot)); d.btc = old.btc; d.saved = old.saved; }
+    const oldDoc = DOC; let kept = true; if (doc) { DOC = doc; try { await db("readwrite", s => s.put(doc, "plan")); } catch (e) { kept = false; } }
     S = d; memo.clear(); month = null; save(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    if (location.hash !== "#mois") location.hash = "#mois"; render(); toast(old ? (fresh ? "Plan mis à jour, tes validations sont gardées." : "Sauvegarde restaurée.") : "C'est prêt.", old && (() => { S = old; memo.clear(); save(); render(); }));
+    if (location.hash !== "#mois") location.hash = "#mois"; render(); if (!kept) return toast("Plan importé, mais le document ne tient pas dans la mémoire de ce navigateur.");
+    toast(old ? (fresh ? "Plan mis à jour, tes validations sont gardées." : "Sauvegarde restaurée.") : "C'est prêt.", old && (() => { S = old; if (doc) { DOC = oldDoc; db("readwrite", s => oldDoc ? s.put(oldDoc, "plan") : s.delete("plan")).catch(() => {}); } memo.clear(); save(); render(); }));
   };
   f.click();
 }
@@ -294,21 +324,22 @@ function vHello() {
 /* ---------- Démarrage ---------- */
 function render() {
   const nav = $("nav"); nav.hidden = !S; if (!S) return vHello();
-  const prog = location.hash === "#progression"; $$("a", nav).forEach(a => (a.hash === "#progression") === prog ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  prog ? vProg() : vMois();
+  const page = ["#progression", "#plan"].includes(location.hash) ? location.hash : "#mois"; $$("a", nav).forEach(a => a.hash === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  page === "#plan" ? vPlan() : page === "#progression" ? vProg() : vMois();
 }
-addEventListener("hashchange", () => { if (dlg.open) dlg.close(); render(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { if (dlg.open) dlg.close(); if ($("#zoom").open) $("#zoom").close(); render(); scrollTo(0, 0); });
 addEventListener("storage", e => { if (e.key === KEY) { load(); memo.clear(); render(); } });
 let rz, seenDay = new Date().toDateString(); addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawChart, 120); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && new Date().toDateString() !== seenDay) { seenDay = new Date().toDateString(); month = null; if (!dlg.open) render(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && new Date().toDateString() !== seenDay) { seenDay = new Date().toDateString(); month = null; if (!dlg.open && location.hash !== "#plan") render(); } });
 load(); render();
+db("readonly", s => s.get("plan")).then(d => { if (d && !DOC) { DOC = cleanDoc(d); if (S && location.hash === "#plan") render(); } }).catch(() => {});
 // Mise à jour automatique : iOS garde l'appli ouverte des jours en mémoire, on cherche donc une nouvelle version à chaque retour.
 // Changer CACHE dans sw.js à chaque publication suffit à la déclencher.
 if ("serviceWorker" in navigator) {
   const sw = navigator.serviceWorker, had = !!sw.controller; let reg = null, fresh = false;
-  const reload = () => { if (fresh && !dlg.open) { fresh = false; location.reload(); } };
+  const reload = () => { if (fresh && !dlg.open && !$("#zoom").open) { fresh = false; location.reload(); } };
   sw.addEventListener("controllerchange", () => { fresh = had; reload(); });
-  dlg.addEventListener("close", () => setTimeout(reload));
+  for (const d of [dlg, $("#zoom")]) d.addEventListener("close", () => setTimeout(reload));
   document.addEventListener("visibilitychange", () => { if (!document.hidden && reg) reg.update().catch(() => {}); });
   sw.register("sw.js", { updateViaCache: "none" }).then(r => { reg = r; }).catch(() => {});
 }
